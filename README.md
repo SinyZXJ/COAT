@@ -16,7 +16,7 @@ network simulations from real devices and native application checks.
 
 ## Start
 
-On Windows, download `coat.exe` from the [alpha release](https://github.com/SinyZXJ/COAT/releases/tag/v0.3.0a1),
+On Windows, download `coat.exe` from the [alpha release](https://github.com/SinyZXJ/COAT/releases/tag/v0.3.0a2),
 then run it against your project folder in PowerShell:
 
 ```powershell

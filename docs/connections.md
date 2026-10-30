@@ -25,11 +25,11 @@ waits for reconnection; it does not run sudo or change operator permissions.
 
 COAT chooses an unused Funnel HTTPS port from 443, 8443 and 10000. It launches a
 foreground `tailscale funnel` process directed at the guest listener. The owner's
-localhost interface is never its target. On first use, Tailscale must finish provisioning its certificate and public DNS;
-HTTPS can briefly be unavailable while this completes.
-
-COAT stops its own process when sharing
+localhost interface is never its target. COAT stops its own process when sharing
 stops or the host exits; it never calls a global `tailscale serve reset`.
+
+On first use, Tailscale must finish provisioning its certificate and public DNS;
+HTTPS can briefly be unavailable while this completes.
 
 Funnel URLs are internet reachable. An unguessable invitation grants access to
 its selected context until expiry or revocation. Treat invitation links as

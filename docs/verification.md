@@ -1,14 +1,14 @@
 # Verification — 2026-10-30
 
 The implementation has passed local automated checks and isolated multi-party
-network simulations. Public Funnel, native Audition, physical audio devices and
-independent users are separate evidence categories.
+network simulations, followed by a real public Funnel round trip. Native Audition,
+physical audio devices and independent users remain separate evidence categories.
 
 ## Results
 
 | Check | Result |
 | --- | --- |
-| Kernel, adapters, HTTP, CLI, recovery and migration | 94 Python tests and 97 subtests pass |
+| Kernel, adapters, HTTP, CLI, recovery and migration | 97 Python tests and 97 subtests pass |
 | AudioWorklet clock, capture and PCM behavior | 5 Node tests pass |
 | Browser positions → exact source selection | 3 Node tests pass, covering CRLF, emoji and BOM |
 | Ten complete collaboration scenarios × four conditions × three repetitions | **120 / 120 pass** |
@@ -23,11 +23,11 @@ independent users are separate evidence categories.
 | Ubuntu, macOS and Windows CI, Python 3.11 / 3.13 | All six platform/package checks pass, including clean installed workflows |
 | GitHub CI collaboration run | 40 / 40 scenario/condition pairs pass, followed by LAN, resumed upload and rendered UI checks |
 | Windows standalone executable | Starts the server and completes remote contribution, review and file return in CI |
-| Real Tailscale Funnel | Local service reached; account requires first-time Funnel enablement. Public round trip pending |
+| Real Tailscale Funnel | Public DNS, valid TLS 1.3, browser text/recording, offline queue, lost-response retry, resumed upload and file return pass |
 | Native Audition and physical microphone | Not verified on this Linux development host |
 
-Platform and executable evidence: [GitHub Actions run 41017284025](https://github.com/SinyZXJ/COAT/actions/runs/41017284025),
-commit `63243b858629f079c41e906c348b9b0298e464f5`.
+Platform and executable evidence: [GitHub Actions run 41038273002](https://github.com/SinyZXJ/COAT/actions/runs/41038273002),
+commit `f74bc0dfc801ffe4cc6ac4a0e79493021c3218af`.
 
 The machine-readable aggregate is [scenario-results.json](scenario-results.json).
 Detailed local outputs and screenshots are retained under `.coat/simulation/`;
@@ -67,6 +67,50 @@ This is network/process isolation on **one physical Linux host**. It does not
 establish geographic internet performance, physical microphone quality, native
 Audition playback, support for every mobile browser, or independent human usability.
 The programmatic agent in scenario 10 is deterministic; it does not evaluate an LLM.
+
+## Public Funnel verification
+
+The [public-network report](funnel-results.json) records a separate run through
+Tailscale's actual internet entry. Participants ran in disposable Docker bridge
+containers using public DNS (1.1.1.1 / 8.8.8.8), without Tailscale or the simulation
+CA. Resolved addresses were public; HTTPX and Chromium validated the certificate,
+and Chromium reported a secure context with TLS 1.3.
+
+- Two browsers contributed different passages. One queued its submission offline;
+  the other lost its first successful submission response. Both recovered, left
+  exactly one contribution each, and combined into the expected file with outside
+  bytes preserved.
+- A browser recorded 12 seconds through WebAudio. A second client uploaded a
+  1,152,044-byte WAV, closed its connection after 1 MiB and resumed the remainder.
+  Both takes returned to one new SESX at the expected sample positions; existing
+  tracks and the original session remained intact, and the resumed asset's digest
+  matched the published WAV.
+- The public entry returned 404 for owner routes and did not disclose the private
+  source sentinel. Repeated acceptance left output modification times unchanged.
+
+The first attempt reached the entry before Tailscale completed its initial ACME
+certificate provisioning and failed its TLS handshake. After the certificate
+was issued, the complete workflow passed with certificate validation enabled.
+Local Linux operator permission was also required. COAT now retains this specific
+setup requirement after the Tailscale process exits instead of replacing it with
+a generic disconnection message.
+
+The test invitations and COAT-owned tunnel were closed afterward. This establishes
+use of the real public transport, but the containers still ran on one physical
+host and recording used a synthetic microphone. It is not a geographic latency
+study, physical-device test or native Audition playback check.
+
+To repeat, start a host with a synthetic workspace and enable its remote entry;
+then run the following in another terminal:
+
+```sh
+docker build -t coat-scenarios:local -f scenarios/Dockerfile .
+python -m scenarios.funnel --state /path/to/the/hosts/data-directory
+```
+
+The script creates its own fixture folder under the host's open workspace,
+revokes its test tasks afterward, and saves reports/screenshots in `.coat/funnel/`.
+Stop sharing in COAT when finished.
 
 ## Fixes and optimization from the evaluation
 

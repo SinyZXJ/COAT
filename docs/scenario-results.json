@@ -68,10 +68,10 @@
   "environment": "Docker on one Linux host, isolated browser participants, synthetic fixtures",
   "native_audition": false,
   "real_microphone": false,
-  "public_funnel": "pending account enablement",
+  "public_funnel": "passed; see funnel-results.json",
   "ci": {
-    "run": "https://github.com/SinyZXJ/COAT/actions/runs/41017284025",
-    "commit": "63243b858629f079c41e906c348b9b0298e464f5",
+    "run": "https://github.com/SinyZXJ/COAT/actions/runs/41038273002",
+    "commit": "f74bc0dfc801ffe4cc6ac4a0e79493021c3218af",
     "jobs_passed": 8,
     "scenario_runs_passed": 40,
     "os": [
