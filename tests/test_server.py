@@ -51,26 +51,46 @@ class ServerTests(unittest.TestCase):
         connection.request(method, path, body, head)
         response = connection.getresponse()
         raw = response.read()
-        output = json.loads(raw) if response.getheader("Content-Type", "").startswith("application/json") else raw
+        output = (
+            json.loads(raw) if response.getheader("Content-Type", "").startswith("application/json") else raw
+        )
         result = response.status, dict(response.getheaders()), output
         connection.close()
         return result
 
     def create(self):
-        status, _, task = self.request("POST", "/api/v2/owner/tasks", {"kind": "audio.record", "adapter_version": 1, "title": "A phrase", "config": {"bpm": 120, "beats_per_bar": 2, "bars": 1}, "assets": {"guide.wav": {"media_type": "audio/wav", "data_base64": audio()}}}, owner=True)
+        status, _, task = self.request(
+            "POST",
+            "/api/v2/owner/tasks",
+            {
+                "kind": "audio.record",
+                "adapter_version": 1,
+                "title": "A phrase",
+                "config": {"bpm": 120, "beats_per_bar": 2, "bars": 1},
+                "assets": {"guide.wav": {"media_type": "audio/wav", "data_base64": audio()}},
+            },
+            owner=True,
+        )
         self.assertEqual(status, 201)
         return task
 
     def test_auth_host_origin_and_private_binding(self):
         self.assertEqual(self.request("GET", "/api/v2/owner/tasks")[0], 401)
         self.assertEqual(self.request("GET", "/api/health", headers={"Host": "attacker.test"})[0], 403)
-        self.assertEqual(self.request("POST", "/api/v2/owner/demo", {}, owner=True, headers={"Origin": "https://evil.example"})[0], 403)
+        self.assertEqual(
+            self.request(
+                "POST", "/api/v2/owner/demo", {}, owner=True, headers={"Origin": "https://evil.example"}
+            )[0],
+            403,
+        )
         status, headers, value = self.request("GET", "/api/health")
         self.assertEqual(status, 200)
         self.assertTrue(value["local_only"])
         self.assertEqual(value["public_url"], f"http://127.0.0.1:{self.port}")
         self.assertNotIn("Access-Control-Allow-Origin", headers)
-        self.assertEqual(self.request("POST", "/api/v2/owner/tasks", {"source_binding": {}}, owner=True)[0], 403)
+        self.assertEqual(
+            self.request("POST", "/api/v2/owner/tasks", {"source_binding": {}}, owner=True)[0], 403
+        )
 
     def test_public_https_proxy_health_and_same_origin_writes(self):
         self.server.store.public_url = "https://coat.example"
@@ -81,16 +101,39 @@ class ServerTests(unittest.TestCase):
         self.assertTrue(health["bind_loopback"])
         self.assertEqual(health["public_url"], "https://coat.example")
         route = "/api/v2/owner/tasks"
-        payload = {"kind": "audio.record", "adapter_version": 1, "title": "Through proxy", "config": {"bpm": 120, "beats_per_bar": 2, "bars": 1}, "assets": {"guide.wav": {"media_type": "audio/wav", "data_base64": audio()}}}
-        status, _, task = self.request("POST", route, payload, owner=True,
-            headers={"Host": "coat.example", "Origin": "https://coat.example"})
+        payload = {
+            "kind": "audio.record",
+            "adapter_version": 1,
+            "title": "Through proxy",
+            "config": {"bpm": 120, "beats_per_bar": 2, "bars": 1},
+            "assets": {"guide.wav": {"media_type": "audio/wav", "data_base64": audio()}},
+        }
+        status, _, task = self.request(
+            "POST",
+            route,
+            payload,
+            owner=True,
+            headers={"Host": "coat.example", "Origin": "https://coat.example"},
+        )
         self.assertEqual(status, 201)
         self.assertTrue(task["guest_url"].startswith("https://coat.example/c/"))
         for origin in ("http://coat.example", "https://other.example", "null"):
-            self.assertEqual(self.request("POST", route, payload, owner=True,
-                headers={"Host": "coat.example", "Origin": origin})[0], 403)
-        self.assertEqual(self.request("POST", route, payload, owner=True,
-            headers={"Host": "coat.example", "Sec-Fetch-Site": "cross-site"})[0], 403)
+            self.assertEqual(
+                self.request(
+                    "POST", route, payload, owner=True, headers={"Host": "coat.example", "Origin": origin}
+                )[0],
+                403,
+            )
+        self.assertEqual(
+            self.request(
+                "POST",
+                route,
+                payload,
+                owner=True,
+                headers={"Host": "coat.example", "Sec-Fetch-Site": "cross-site"},
+            )[0],
+            403,
+        )
 
     def test_full_guest_upload_owner_review_revoke(self):
         task = self.create()
@@ -100,7 +143,12 @@ class ServerTests(unittest.TestCase):
         self.assertNotIn("source_binding", shared)
         self.assertNotIn("submissions", shared)
         self.assertEqual(self.request("GET", f"/api/v2/guest/{token}/assets/guide.wav")[0], 200)
-        payload = {"submission_key": str(uuid.uuid4()), "contributor": "Alice", "result": {"take": "take.wav", "timing": {"method": "test"}}, "assets": {"take.wav": {"media_type": "audio/wav", "data_base64": audio()}}}
+        payload = {
+            "submission_key": str(uuid.uuid4()),
+            "contributor": "Alice",
+            "result": {"take": "take.wav", "timing": {"method": "test"}},
+            "assets": {"take.wav": {"media_type": "audio/wav", "data_base64": audio()}},
+        }
         route = f"/api/v2/guest/{token}/submissions"
         status, _, submission = self.request("POST", route, payload)
         self.assertEqual(status, 201)
@@ -123,8 +171,22 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.request("POST", route, payload)[0], 410)
 
     def test_limits_invalid_audio_and_path_traversal(self):
-        self.assertEqual(self.request("POST", "/api/v2/owner/tasks", {}, owner=True, headers={"Content-Length": str(MAX_BODY_BYTES + 1)})[0], 413)
-        self.assertEqual(self.request("POST", "/api/v2/owner/tasks", {"title": "bad", "guide_wav_base64": "not audio"}, owner=True)[0], 400)
+        self.assertEqual(
+            self.request(
+                "POST",
+                "/api/v2/owner/tasks",
+                {},
+                owner=True,
+                headers={"Content-Length": str(MAX_BODY_BYTES + 1)},
+            )[0],
+            413,
+        )
+        self.assertEqual(
+            self.request(
+                "POST", "/api/v2/owner/tasks", {"title": "bad", "guide_wav_base64": "not audio"}, owner=True
+            )[0],
+            400,
+        )
         self.assertEqual(self.request("GET", "/../../CONTRACT.md")[0], 404)
         self.assertEqual(self.request("GET", "/api/v2/guest/unknown")[0], 404)
         self.assertEqual(self.request("GET", "/api/owner/tasks", owner=True)[0], 410)

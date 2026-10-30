@@ -22,13 +22,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class TwoFileAdapter:
     """An independent fourth adapter; no audio/text/fields implementation reuse."""
+
     kind, version = "test.two-files", 1
 
     def __init__(self):
         self.validating = None
         self.continue_validation = None
-        self.schema = {"type": "object", "required": ["value"], "additionalProperties": False,
-                       "properties": {"value": {"type": "string"}}}
+        self.schema = {
+            "type": "object",
+            "required": ["value"],
+            "additionalProperties": False,
+            "properties": {"value": {"type": "string"}},
+        }
 
     def prepare(self, config, assets, binding=None):
         return PreparedTask({}, self.schema, "generic-test", {}, None)
@@ -40,9 +45,14 @@ class TwoFileAdapter:
                 raise RuntimeError("Timed out waiting for controlled test interleaving")
 
     def plan(self, context, binding, result, assets, options, operation_id, export_dir):
-        return PreparedChange({"value": result["value"]}, [], [
-            Write(export_dir / "first.dat", ("first:" + result["value"]).encode()),
-            Write(export_dir / "second.dat", ("second:" + result["value"]).encode())])
+        return PreparedChange(
+            {"value": result["value"]},
+            [],
+            [
+                Write(export_dir / "first.dat", ("first:" + result["value"]).encode()),
+                Write(export_dir / "second.dat", ("second:" + result["value"]).encode()),
+            ],
+        )
 
 
 class KernelContractsTests(unittest.TestCase):
@@ -60,41 +70,71 @@ class KernelContractsTests(unittest.TestCase):
         self.prefix, self.suffix = "\ufeffPRIVATE-PREFIX-2d771e\r\n", "\r\nPRIVATE-SUFFIX-f43e2a"
         self.original = (self.prefix + selected + self.suffix).encode("utf-8")
         self.source.write_bytes(self.original)
-        task = self.store.create_task({
-            "kind": "text.replace", "adapter_version": 1,
-            "title": "Improve a paragraph", "instructions": "Make it clearer",
-            "config": {"max_length": maximum}, "assets": {},
-        }, binding={"path": str(self.source), "start": len(self.prefix),
-                    "end": len(self.prefix) + len(selected)})
+        task = self.store.create_task(
+            {
+                "kind": "text.replace",
+                "adapter_version": 1,
+                "title": "Improve a paragraph",
+                "instructions": "Make it clearer",
+                "config": {"max_length": maximum},
+                "assets": {},
+            },
+            binding={
+                "path": str(self.source),
+                "start": len(self.prefix),
+                "end": len(self.prefix) + len(selected),
+            },
+        )
         return task, task["guest_url"].rsplit("/", 1)[-1]
 
     def fields_task(self):
         self.source = self.folder / (str(uuid.uuid4()) + ".json")
-        self.document = {"private": "PRIVATE-JSON-a934f1", "nodes": {
-            "door": {"label": "Door", "traversable": False, "hidden": 3842},
-            "room": {"label": "Private room"}}, "a/b": {"~field": 5}}
+        self.document = {
+            "private": "PRIVATE-JSON-a934f1",
+            "nodes": {
+                "door": {"label": "Door", "traversable": False, "hidden": 3842},
+                "room": {"label": "Private room"},
+            },
+            "a/b": {"~field": 5},
+        }
         self.original = json.dumps(self.document, ensure_ascii=False, indent=2).encode()
         self.source.write_bytes(self.original)
         self.fields = ["/nodes/door/label", "/nodes/door/traversable", "/a~1b/~0field"]
-        task = self.store.create_task({
-            "kind": "json.fields", "adapter_version": 1, "title": "Label a doorway",
-            "instructions": "Check these three values", "config": {"constraints": {
-                self.fields[0]: {"type": "string", "maxLength": 80},
-                self.fields[1]: {"type": "boolean"}, self.fields[2]: {"type": "integer"}}},
-            "assets": {},
-        }, binding={"path": str(self.source), "pointers": self.fields})
+        task = self.store.create_task(
+            {
+                "kind": "json.fields",
+                "adapter_version": 1,
+                "title": "Label a doorway",
+                "instructions": "Check these three values",
+                "config": {
+                    "constraints": {
+                        self.fields[0]: {"type": "string", "maxLength": 80},
+                        self.fields[1]: {"type": "boolean"},
+                        self.fields[2]: {"type": "integer"},
+                    }
+                },
+                "assets": {},
+            },
+            binding={"path": str(self.source), "pointers": self.fields},
+        )
         return task, task["guest_url"].rsplit("/", 1)[-1]
 
     def submit(self, token, result, **extra):
-        payload = {"submission_key": str(uuid.uuid4()), "contributor": "A collaborator",
-                   "note": "Reviewed locally", "result": result, "assets": {}}
+        payload = {
+            "submission_key": str(uuid.uuid4()),
+            "contributor": "A collaborator",
+            "note": "Reviewed locally",
+            "result": result,
+            "assets": {},
+        }
         payload.update(extra)
         return self.store.submit(token, payload)
 
     def accept(self, task, submission, preview=None):
         preview = preview or self.store.preview(task["id"], submission["id"], {})
-        return self.store.review(task["id"], submission["id"],
-                                 {"decision": "accepted", "preview_id": preview["id"]})
+        return self.store.review(
+            task["id"], submission["id"], {"decision": "accepted", "preview_id": preview["id"]}
+        )
 
     def assert_receipt(self, reviewed, expected):
         application = reviewed["application"]
@@ -137,8 +177,9 @@ class KernelContractsTests(unittest.TestCase):
         self.assertEqual({f["path"] for f in exposed}, set(self.fields))
         for hidden in ("PRIVATE-JSON", "Private room", "3842", str(self.source)):
             self.assertNotIn(hidden, json.dumps(shared))
-        submission = self.submit(token, {"values": {
-            self.fields[0]: "Exit 出口", self.fields[1]: True, self.fields[2]: 8}})
+        submission = self.submit(
+            token, {"values": {self.fields[0]: "Exit 出口", self.fields[1]: True, self.fields[2]: 8}}
+        )
         reviewed = self.accept(task, submission)
         self.assertEqual(reviewed["application"]["status"], "applied", reviewed)
         output = Path(reviewed["application"]["outputs"][0]["path"])
@@ -151,17 +192,27 @@ class KernelContractsTests(unittest.TestCase):
     def test_unknown_adapter_and_version_are_not_silently_reinterpreted(self):
         for kind, version in (("arbitrary.module:run", 1), ("text.replace", 999)):
             with self.subTest(kind=kind, version=version), self.assertRaises(StoreError):
-                self.store.create_task({"kind": kind, "adapter_version": version,
-                    "title": "Unknown", "instructions": "", "config": {"text": "hello"}, "assets": {}})
+                self.store.create_task(
+                    {
+                        "kind": kind,
+                        "adapter_version": version,
+                        "title": "Unknown",
+                        "instructions": "",
+                        "config": {"text": "hello"},
+                        "assets": {},
+                    }
+                )
         self.assertEqual(self.store.list_tasks(), [])
 
     def test_result_scope_and_schema_rejection_have_no_submission_side_effects(self):
         task, token = self.fields_task()
         valid = {self.fields[0]: "Exit", self.fields[1]: True, self.fields[2]: 8}
-        attempts = [{"values": {**valid, "/private": "changed"}},
-                    {"values": {**valid, self.fields[1]: "true"}},
-                    {"values": {self.fields[0]: "Missing required values"}},
-                    {"values": valid, "output_path": "/unexpected"}]
+        attempts = [
+            {"values": {**valid, "/private": "changed"}},
+            {"values": {**valid, self.fields[1]: "true"}},
+            {"values": {self.fields[0]: "Missing required values"}},
+            {"values": valid, "output_path": "/unexpected"},
+        ]
         for result in attempts:
             with self.subTest(result=result), self.assertRaises(StoreError):
                 self.submit(token, result)
@@ -195,6 +246,7 @@ class KernelContractsTests(unittest.TestCase):
 
     def test_concurrent_accept_across_connections_publishes_once(self):
         from coat.kernel import publisher
+
         task, token = self.text_task()
         submission = self.submit(token, {"replacement": "Once only"})
         preview = self.store.preview(task["id"], submission["id"], {})
@@ -210,8 +262,9 @@ class KernelContractsTests(unittest.TestCase):
 
         def accept(store):
             start.wait(timeout=5)
-            return store.review(task["id"], submission["id"],
-                                {"decision": "accepted", "preview_id": preview["id"]})
+            return store.review(
+                task["id"], submission["id"], {"decision": "accepted", "preview_id": preview["id"]}
+            )
 
         with patch.object(publisher, "publish_new", side_effect=publish):
             with ThreadPoolExecutor(max_workers=2) as pool:
@@ -221,6 +274,7 @@ class KernelContractsTests(unittest.TestCase):
 
     def test_publish_then_database_interruption_recovers_without_republishing(self):
         from coat.kernel import Kernel, publisher
+
         task, token = self.text_task()
         submission = self.submit(token, {"replacement": "Survives a restart"})
         preview = self.store.preview(task["id"], submission["id"], {})
@@ -262,7 +316,8 @@ class KernelContractsTests(unittest.TestCase):
         self.assertEqual(self.source.read_bytes(), self.original)
 
     def test_a_different_file_at_recovery_destination_is_never_adopted(self):
-        from coat.kernel import Kernel, publisher
+        from coat.kernel import publisher
+
         task, token = self.text_task()
         submission = self.submit(token, {"replacement": "The expected wording"})
         preview = self.store.preview(task["id"], submission["id"], {})
@@ -298,17 +353,24 @@ class KernelContractsTests(unittest.TestCase):
         registry = Registry([adapter])
         store = Store(self.folder / "custom", registry=registry)
         self.addCleanup(store.close)
-        task = store.create_task({"kind": adapter.kind, "adapter_version": 1,
-                                  "title": "Two outputs", "config": {}, "assets": {}})
+        task = store.create_task(
+            {"kind": adapter.kind, "adapter_version": 1, "title": "Two outputs", "config": {}, "assets": {}}
+        )
         return adapter, registry, store, task, task["guest_url"].rsplit("/", 1)[-1]
 
     @staticmethod
     def generic_payload(value="new"):
-        return {"submission_key": str(uuid.uuid4()), "contributor": "A person or agent",
-                "note": "", "result": {"value": value}, "assets": {}}
+        return {
+            "submission_key": str(uuid.uuid4()),
+            "contributor": "A person or agent",
+            "note": "",
+            "result": {"value": value},
+            "assets": {},
+        }
 
     def test_fourth_adapter_and_partial_publish_recovery_complete_only_missing_file(self):
         from coat.kernel import publisher
+
         _, registry, store, task, token = self.custom_task()
         submission = store.submit(token, self.generic_payload())
         preview = store.preview(task["id"], submission["id"], {})
@@ -323,8 +385,9 @@ class KernelContractsTests(unittest.TestCase):
 
         with patch.object(publisher, "publish_new", side_effect=stop_second):
             with self.assertRaises(KeyboardInterrupt):
-                store.review(task["id"], submission["id"],
-                             {"decision": "accepted", "preview_id": preview["id"]})
+                store.review(
+                    task["id"], submission["id"], {"decision": "accepted", "preview_id": preview["id"]}
+                )
         outputs = [Path(item["path"]) for item in preview["outputs"]]
         self.assertEqual(outputs[0].read_bytes(), b"first:new")
         self.assertFalse(outputs[1].exists())
@@ -358,6 +421,7 @@ class KernelContractsTests(unittest.TestCase):
 
     def test_submission_quota_is_shared_between_independent_connections(self):
         import coat.kernel as kernel
+
         _, registry, store, task, token = self.custom_task()
         other = Store(self.folder / "custom", registry=registry)
         self.addCleanup(other.close)
@@ -380,12 +444,15 @@ class KernelContractsTests(unittest.TestCase):
     def test_expired_capability_blocks_reads_assets_and_writes(self):
         import coat.kernel as kernel
         from datetime import datetime, timedelta, timezone
+
         task, token = self.text_task()
         future = datetime.now(timezone.utc) + timedelta(days=8)
         with patch.object(kernel, "_now", return_value=future):
-            for call in (lambda: self.store.get_guest_task(token),
-                         lambda: self.store.task_asset("anything", token=token),
-                         lambda: self.submit(token, {"replacement": "Too late"})):
+            for call in (
+                lambda: self.store.get_guest_task(token),
+                lambda: self.store.task_asset("anything", token=token),
+                lambda: self.submit(token, {"replacement": "Too late"}),
+            ):
                 with self.assertRaises(StoreError) as error:
                     call()
                 self.assertEqual(error.exception.code, "capability_expired")
@@ -418,9 +485,21 @@ Kernel._finish_operation = terminate
 store = Store(sys.argv[1])
 store.review(sys.argv[2], sys.argv[3], {'decision': 'accepted', 'preview_id': sys.argv[4]})
 """
-        exited = subprocess.run([sys.executable, "-c", script, str(self.folder / "state"),
-                                 task["id"], submission["id"], preview["id"]],
-                                cwd=ROOT, capture_output=True, text=True, timeout=15)
+        exited = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                script,
+                str(self.folder / "state"),
+                task["id"],
+                submission["id"],
+                preview["id"],
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
         self.assertEqual(exited.returncode, 23, exited.stderr)
         restarted = Store(self.folder / "state")
         self.addCleanup(restarted.close)
@@ -434,14 +513,17 @@ store.review(sys.argv[2], sys.argv[3], {'decision': 'accepted', 'preview_id': sy
 
     def test_recovery_does_not_adopt_completed_output_after_source_changes(self):
         from coat.kernel import Kernel, publisher
+
         task, token = self.text_task()
         submission = self.submit(token, {"replacement": "Based on the earlier version"})
         preview = self.store.preview(task["id"], submission["id"], {})
         finish = Kernel._finish_operation
+
         def interrupt(instance, operation_id, status, **kwargs):
             if status == "applied":
                 raise KeyboardInterrupt()
             return finish(instance, operation_id, status, **kwargs)
+
         with patch.object(Kernel, "_finish_operation", new=interrupt):
             with self.assertRaises(KeyboardInterrupt):
                 self.accept(task, submission, preview)
@@ -466,7 +548,9 @@ store.review(sys.argv[2], sys.argv[3], {'decision': 'accepted', 'preview_id': sy
         with self.assertRaises(StoreError):
             self.store.preview(task["id"], submission["id"], {})
         with self.assertRaises(StoreError):
-            self.store.review(task["id"], submission["id"], {"decision": "accepted", "preview_id": str(uuid.uuid4())})
+            self.store.review(
+                task["id"], submission["id"], {"decision": "accepted", "preview_id": str(uuid.uuid4())}
+            )
         self.assertEqual(self.source.read_bytes(), self.original)
 
 

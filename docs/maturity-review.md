@@ -1,5 +1,8 @@
 # COAT maturity review — 2026-10-27
 
+Historical review before the 0.3 implementation. Current behavior and evidence
+are recorded in [verification](verification.md) and [the architecture](kernel-design.md).
+
 COAT is an experimental alpha with a working, locally tested collaboration
 kernel. It is not yet a release that an unfamiliar user can install, use across
 devices and upgrade with confidence. Kernel correctness, product usefulness,

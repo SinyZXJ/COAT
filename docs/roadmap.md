@@ -1,37 +1,21 @@
-# COAT implementation gates
+# After the collaboration kernel
 
-## Implemented in the v2 kernel
+The 0.3 implementation includes remote/LAN entry, separate invitations, durable
+browser drafts and uploads, combined review, recovery and six domain adapters.
+See [current evidence](verification.md) before treating any environment as verified.
 
-A shared lifecycle now serves timed recording, scoped text replacement and
-selected structured-data fields. Public context, typed results, private binding,
-saved preview and delivery receipt are distinct. Adapters calculate a change;
-the core validates and publishes it. A test-only fourth adapter verifies that
-registration does not require a new branch in the kernel.
+The next useful work is evidence and integration driven:
 
-The [design](kernel-design.md) records the scope and implementation sequence;
-[verification](verification.md) distinguishes checked behavior from open gates.
+1. Real collaborators complete tasks without coaching: measure setup friction,
+   misunderstood scope and failed returns to the original work.
+2. Native Audition and real audio devices: open/reopen generated sessions, listen
+   to mono/stereo routing and alignment, and check interruption recovery.
+3. Supported application APIs: capture selections directly where an application
+   exposes a stable interface; preserve the same source-binding contract.
+4. Agent tooling: thin MCP/tool wrappers with examples and task-quality evaluation.
+5. Additional adapters: use a domain only when its versioning, review and delivery
+   semantics can be stated and independently checked.
 
-## Next evidence, in order
-
-1. **People:** several independent users complete the three workflows without
-   being coached. Observe task setup time, misunderstood scope, and failed return.
-2. **Real music:** a real microphone performance survives browser interruption
-   and retries; generated SESX opens and plays correctly in native Audition.
-3. **Remote:** two devices collaborate over HTTPS, including disconnect/retry.
-4. **Source selection:** integrate explicit selection capture with an application,
-   using its supported API or saved format. Avoid assuming arbitrary apps expose
-   the same editing semantics.
-5. **Version evolution:** add a deliberate v1 importer and migrations for future
-   kernel versions; preserve historical receipts without replaying old actions.
-6. **Agent ergonomics:** wrap the existing public contract in MCP/tool interfaces
-   and optional planning instructions. Authority and application still go through
-   the same kernel. Measure whether agents form useful, bounded requests.
-7. **Additional effects:** a remote API adapter needs its own idempotency,
-   revision and reconciliation evidence. The current new-file publisher must not
-   be presented as an exactly-once engine for arbitrary external services.
-
-## Explicitly outside this iteration
-
-A hosted relay, accounts, a plugin marketplace, live coediting, arbitrary code
-execution from task data, automatic source conflict merging, model training,
-a generated-interface sandbox, and automatic hardware latency calibration.
+Live coediting, automatic conflict rebasing, a hosted account service, arbitrary
+remote API effects and an untrusted plugin marketplace are separate design
+problems. They are not required to make the present collaboration lifecycle work.

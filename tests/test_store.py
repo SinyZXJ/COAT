@@ -1,4 +1,5 @@
 """Audio and capability regressions retained from the v1 Store tests."""
+
 import base64
 from concurrent.futures import ThreadPoolExecutor
 import io
@@ -31,17 +32,27 @@ def asset(data):
 
 
 def task_payload(audio=None):
-    return {"kind": "audio.record", "adapter_version": 1, "title": "A contribution",
-            "instructions": "Sing one phrase", "config": {"bpm": 120,
-                "beats_per_bar": 2, "bars": 1, "count_in_bars": 1},
-            "assets": {"guide.wav": asset(wav_bytes() if audio is None else audio)}}
+    return {
+        "kind": "audio.record",
+        "adapter_version": 1,
+        "title": "A contribution",
+        "instructions": "Sing one phrase",
+        "config": {"bpm": 120, "beats_per_bar": 2, "bars": 1, "count_in_bars": 1},
+        "assets": {"guide.wav": asset(wav_bytes() if audio is None else audio)},
+    }
 
 
 def submission_payload(audio=None):
-    return {"submission_key": str(uuid.uuid4()), "contributor": "Alice", "note": "Take one",
-            "result": {"take": "take.wav", "timing": {"method": "audio-worklet",
-                "sample_rate": 8000, "guide_start_frame": 100}},
-            "assets": {"take.wav": asset(wav_bytes() if audio is None else audio)}}
+    return {
+        "submission_key": str(uuid.uuid4()),
+        "contributor": "Alice",
+        "note": "Take one",
+        "result": {
+            "take": "take.wav",
+            "timing": {"method": "audio-worklet", "sample_rate": 8000, "guide_start_frame": 100},
+        },
+        "assets": {"take.wav": asset(wav_bytes() if audio is None else audio)},
+    }
 
 
 class StoreTests(unittest.TestCase):
@@ -78,8 +89,10 @@ class StoreTests(unittest.TestCase):
     def test_revoke_blocks_read_and_submission(self):
         task, token = self.task()
         self.store.revoke_task(task["id"])
-        for call in (lambda: self.store.get_guest_task(token),
-                     lambda: self.store.submit(token, submission_payload())):
+        for call in (
+            lambda: self.store.get_guest_task(token),
+            lambda: self.store.submit(token, submission_payload()),
+        ):
             with self.assertRaises(StoreError) as error:
                 call()
             self.assertEqual(error.exception.status, 410)
@@ -121,9 +134,11 @@ class StoreTests(unittest.TestCase):
         self.addCleanup(other.close)
         barrier = threading.Barrier(2)
         payload = submission_payload()
+
         def submit(store):
             barrier.wait(timeout=5)
             return store.submit(token, payload)
+
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(submit, (self.store, other)))
         self.assertEqual(results[0], results[1])
@@ -131,25 +146,33 @@ class StoreTests(unittest.TestCase):
 
     def test_bound_rate_and_tight_duration_checked_before_submission(self):
         task, token = self.task(bound=True)
-        for data, code in ((wav_bytes(rate=16000), "sample_rate_mismatch"),
-                           (wav_bytes(duration=1.101, rate=48000), "duration_mismatch"),
-                           (wav_bytes(duration=.899, rate=48000), "duration_mismatch")):
+        for data, code in (
+            (wav_bytes(rate=16000), "sample_rate_mismatch"),
+            (wav_bytes(duration=1.101, rate=48000), "duration_mismatch"),
+            (wav_bytes(duration=0.899, rate=48000), "duration_mismatch"),
+        ):
             with self.assertRaises(StoreError) as error:
                 self.store.submit(token, submission_payload(data))
             self.assertEqual(error.exception.code, code)
         self.assertEqual(self.store.get_task(task["id"])["submissions"], [])
-        self.assertEqual(self.store.submit(token, submission_payload(
-            wav_bytes(duration=1.05, rate=48000)))["status"], "pending")
+        self.assertEqual(
+            self.store.submit(token, submission_payload(wav_bytes(duration=1.05, rate=48000)))["status"],
+            "pending",
+        )
         with self.assertRaises(StoreError) as error:
-            self.store.create_task(task_payload(), binding={
-                "session_path": str(self.folder / "song.sesx"), "start_seconds": 1})
+            self.store.create_task(
+                task_payload(), binding={"session_path": str(self.folder / "song.sesx"), "start_seconds": 1}
+            )
         self.assertEqual(error.exception.code, "sample_rate_mismatch")
 
     def test_guide_duration_matches_musical_grid_and_limit(self):
         changed = task_payload()
         changed["config"]["beats_per_bar"] = 4
-        for payload in (changed, task_payload(wav_bytes(duration=1.101)),
-                        task_payload(wav_bytes(duration=.899))):
+        for payload in (
+            changed,
+            task_payload(wav_bytes(duration=1.101)),
+            task_payload(wav_bytes(duration=0.899)),
+        ):
             with self.assertRaises(StoreError) as error:
                 self.store.create_task(payload)
             self.assertEqual(error.exception.code, "guide_duration_mismatch")

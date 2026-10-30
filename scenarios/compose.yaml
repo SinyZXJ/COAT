@@ -1,0 +1,41 @@
+services:
+  owner:
+    user: "${COAT_UID:-1000}:${COAT_GID:-1000}"
+    build:
+      context: ..
+      dockerfile: scenarios/Dockerfile
+    image: coat-scenarios:local
+    command: ["python", "-m", "scenarios.host"]
+    volumes:
+      - ../.coat/simulation:/work
+    networks: [back]
+    restart: on-failure
+  proxy:
+    image: coat-scenarios:local
+    command: ["python", "-m", "scenarios.proxy"]
+    volumes:
+      - ../.coat/simulation/tls:/tls:ro
+    networks: [back, front]
+  guest_b:
+    image: coat-scenarios:local
+    command: ["sleep", "infinity"]
+    volumes:
+      - ../.coat/simulation/tls/ca.crt:/tls/ca.crt:ro
+    networks: [front]
+  guest_c:
+    image: coat-scenarios:local
+    command: ["sleep", "infinity"]
+    volumes:
+      - ../.coat/simulation/tls/ca.crt:/tls/ca.crt:ro
+    networks: [front]
+  guest_d:
+    image: coat-scenarios:local
+    command: ["sleep", "infinity"]
+    volumes:
+      - ../.coat/simulation/tls/ca.crt:/tls/ca.crt:ro
+    networks: [front]
+networks:
+  back:
+    internal: true
+  front:
+    internal: true

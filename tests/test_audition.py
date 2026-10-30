@@ -8,7 +8,11 @@ import wave
 from xml.dom import minidom
 
 from coat.adapters.audition import (
-    AuditionError, SessionConflictError, inspect_session, merge_take, session_digest,
+    AuditionError,
+    SessionConflictError,
+    inspect_session,
+    merge_take,
+    session_digest,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,9 +41,13 @@ class AuditionTests(unittest.TestCase):
             handle.writeframes(b"\x01\x00" * channels * frames)
 
     def merge(self, **kwargs):
-        args = dict(session_path=self.source, wav_path=self.wav,
-                    output_path=self.output, start_seconds=1.25,
-                    expected_sha256=self.digest)
+        args = dict(
+            session_path=self.source,
+            wav_path=self.wav,
+            output_path=self.output,
+            start_seconds=1.25,
+            expected_sha256=self.digest,
+        )
         args.update(kwargs)
         return merge_take(**args)
 
@@ -65,10 +73,12 @@ class AuditionTests(unittest.TestCase):
         self.assertEqual(len(tracks), 2)
         self.assertEqual(tracks[0].toxml(), original.getElementsByTagName("audioTrack")[0].toxml())
         for tag in ("sessionState", "xmpMetadata", "properties", "audioDevice"):
-            self.assertEqual(copied.getElementsByTagName(tag)[0].toxml(),
-                             original.getElementsByTagName(tag)[0].toxml())
-        self.assertEqual(copied.getElementsByTagName("file")[0].toxml(),
-                         original.getElementsByTagName("file")[0].toxml())
+            self.assertEqual(
+                copied.getElementsByTagName(tag)[0].toxml(), original.getElementsByTagName(tag)[0].toxml()
+            )
+        self.assertEqual(
+            copied.getElementsByTagName("file")[0].toxml(), original.getElementsByTagName("file")[0].toxml()
+        )
         self.assertIn("<!DOCTYPE sesx>", self.output.read_text())
         clip = tracks[-1].getElementsByTagName("audioClip")[0]
         self.assertEqual(clip.getAttribute("startPoint"), "58800")
@@ -79,14 +89,18 @@ class AuditionTests(unittest.TestCase):
         self.assertFalse(tracks[-1].getElementsByTagName("effectsRack"))
         self.assertFalse(tracks[-1].getElementsByTagName("parameterKeyframes"))
         self.assertEqual(len(clip.getElementsByTagName("channel")), 1)
-        self.assertEqual(tracks[-1].getElementsByTagName("trackAudioParameters")[0]
-                         .getAttribute("audioChannelType"), "mono")
+        self.assertEqual(
+            tracks[-1].getElementsByTagName("trackAudioParameters")[0].getAttribute("audioChannelType"),
+            "mono",
+        )
         clip_pan = [c for c in clip.getElementsByTagName("component") if c.getAttribute("id") == "clipPan"][0]
         self.assertFalse(clip_pan.hasAttribute("componentID"))
         self.assertEqual(tracks[-1].getElementsByTagName("trackOutput")[0].getAttribute("outputID"), "10000")
         f = copied.getElementsByTagName("file")[-1]
-        self.assertEqual((self.output.parent / f.getAttribute("relativePath")).resolve(),
-                         Path(result["media_path"]).resolve())
+        self.assertEqual(
+            (self.output.parent / f.getAttribute("relativePath")).resolve(),
+            Path(result["media_path"]).resolve(),
+        )
         self.assertEqual(clip.getAttribute("fileID"), f.getAttribute("id"))
         self.assertEqual(inspect_session(self.output)["audio_tracks"], 2)
 
@@ -98,13 +112,16 @@ class AuditionTests(unittest.TestCase):
         clip = document.getElementsByTagName("audioClip")[-1]
         self.assertEqual(len(clip.getElementsByTagName("channel")), 2)
         track = document.getElementsByTagName("audioTrack")[-1]
-        self.assertEqual(track.getElementsByTagName("trackAudioParameters")[0]
-                         .getAttribute("audioChannelType"), "stereo")
+        self.assertEqual(
+            track.getElementsByTagName("trackAudioParameters")[0].getAttribute("audioChannelType"), "stereo"
+        )
 
     def test_fractional_sample_rounding(self):
         self.merge(start_seconds="0.00003125")  # 1.5 frames, rounds to frame 2.
-        self.assertEqual(minidom.parse(str(self.output)).getElementsByTagName("audioClip")[-1]
-                         .getAttribute("startPoint"), "2")
+        self.assertEqual(
+            minidom.parse(str(self.output)).getElementsByTagName("audioClip")[-1].getAttribute("startPoint"),
+            "2",
+        )
 
     def test_changed_source_refused_without_writes(self):
         self.source.write_bytes(self.source.read_bytes() + b"\n")
@@ -136,6 +153,7 @@ class AuditionTests(unittest.TestCase):
 
     def test_atomic_output_collision_preserves_competing_file(self):
         import coat.adapters.audition as adapter
+
         publish = adapter._publish_new
 
         def collide(path, data):

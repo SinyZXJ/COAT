@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "scripts": {
+    "format": "prettier --write coat/web",
+    "format:check": "prettier --check coat/web",
+    "test:audio": "node tests/recorder-worklet.test.cjs"
+  },
+  "devDependencies": {
+    "prettier": "^3.6.0"
+  }
+}

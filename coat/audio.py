@@ -74,8 +74,14 @@ def inspect_wav(data: bytes, *, max_duration: float = 62, max_bytes: int = MAX_A
                 raise AudioError("The WAV audio data is incomplete.")
     except (wave.Error, EOFError) as exc:
         raise AudioError("The WAV cannot be decoded as PCM audio.") from exc
-    return {"sample_rate": rate, "channels": channels, "sample_width": bits // 8,
-            "frames": frames, "duration_seconds": duration, "size_bytes": len(data)}
+    return {
+        "sample_rate": rate,
+        "channels": channels,
+        "sample_width": bits // 8,
+        "frames": frames,
+        "duration_seconds": duration,
+        "size_bytes": len(data),
+    }
 
 
 def make_demo_wav(sample_rate: int = 48000) -> bytes:
@@ -86,10 +92,14 @@ def make_demo_wav(sample_rate: int = 48000) -> bytes:
     for index in range(int(duration * sample_rate)):
         t = index / sample_rate
         chord = roots[min(3, int(t / 2))]
-        envelope = min(1.0, (t % 2) / .03) * min(1.0, (2 - t % 2) / .1)
-        tone = sum(math.sin(2 * math.pi * chord * ratio * t) for ratio in (1, 1.25, 1.5)) * .055 * envelope
+        envelope = min(1.0, (t % 2) / 0.03) * min(1.0, (2 - t % 2) / 0.1)
+        tone = sum(math.sin(2 * math.pi * chord * ratio * t) for ratio in (1, 1.25, 1.5)) * 0.055 * envelope
         phase = t % beat
-        click = .22 * math.sin(2 * math.pi * (1200 if int(t / beat) % 4 == 0 else 800) * phase) * math.exp(-phase * 70)
+        click = (
+            0.22
+            * math.sin(2 * math.pi * (1200 if int(t / beat) % 4 == 0 else 800) * phase)
+            * math.exp(-phase * 70)
+        )
         pcm.extend(struct.pack("<h", round(max(-1, min(1, tone + click)) * 32767)))
     out = io.BytesIO()
     with wave.open(out, "wb") as writer:

@@ -41,9 +41,11 @@ def session_digest(path: str | Path) -> str:
 
 
 def _children(node, tag=None):
-    return [child for child in node.childNodes
-            if child.nodeType == Node.ELEMENT_NODE
-            and (tag is None or child.tagName == tag)]
+    return [
+        child
+        for child in node.childNodes
+        if child.nodeType == Node.ELEMENT_NODE and (tag is None or child.tagName == tag)
+    ]
 
 
 def _one(node, tag):
@@ -122,10 +124,15 @@ def inspect_session(path: str | Path) -> dict:
         raise AuditionError("The source must be a saved .sesx session")
     data = _read_limited(source, MAX_SESSION_BYTES)
     document, session, tracks, _, _, rate = _parse(data)
-    return {"session_path": str(source), "base_sha256": hashlib.sha256(data).hexdigest(),
-            "sample_rate": rate, "duration_seconds": _int_attr(session, "duration") / rate,
-            "schema_version": document.documentElement.getAttribute("version"),
-            "audio_tracks": len(_children(tracks, "audioTrack")), "host_verified": False}
+    return {
+        "session_path": str(source),
+        "base_sha256": hashlib.sha256(data).hexdigest(),
+        "sample_rate": rate,
+        "duration_seconds": _int_attr(session, "duration") / rate,
+        "schema_version": document.documentElement.getAttribute("version"),
+        "audio_tracks": len(_children(tracks, "audioTrack")),
+        "host_verified": False,
+    }
 
 
 def _decimal(value, name):
@@ -150,12 +157,23 @@ def _node(document, tag, attrs=None, text=None):
 
 
 def _component(document, prefix, kind, params):
-    names = {"Fader": ("Gain" if prefix == "clip" else "Fader", "volume"),
-             "Mute": ("Mute", "Mute"), "StereoPanner": ("Pan", "StereoPanner")}
+    names = {
+        "Fader": ("Gain" if prefix == "clip" else "Fader", "volume"),
+        "Mute": ("Mute", "Mute"),
+        "StereoPanner": ("Pan", "StereoPanner"),
+    }
     suffix, name = names[kind]
-    component = _node(document, "component", {
-        "componentGuid": str(uuid.uuid4()), "componentID": f"Audition.{kind}",
-        "id": prefix + suffix, "name": name, "powered": "true"})
+    component = _node(
+        document,
+        "component",
+        {
+            "componentGuid": str(uuid.uuid4()),
+            "componentID": f"Audition.{kind}",
+            "id": prefix + suffix,
+            "name": name,
+            "powered": "true",
+        },
+    )
     for index, parameter_name, value in params:
         attrs = {"index": index, "parameterValue": value}
         if parameter_name:
@@ -175,33 +193,80 @@ def _neutral_components(document, parent, prefix, channels=2):
 
 
 def _new_track(document, track_id, index, master_id, file_id, clip_id, start, frames, channels, name):
-    track = _node(document, "audioTrack", {
-        "automationLaneOpenState": "false", "id": track_id, "index": index,
-        "select": "false", "visible": "true"})
-    params = _node(document, "trackParameters", {"trackHeight": 134, "trackHue": -1, "trackMinimized": "false"})
+    track = _node(
+        document,
+        "audioTrack",
+        {
+            "automationLaneOpenState": "false",
+            "id": track_id,
+            "index": index,
+            "select": "false",
+            "visible": "true",
+        },
+    )
+    params = _node(
+        document, "trackParameters", {"trackHeight": 134, "trackHue": -1, "trackMinimized": "false"}
+    )
     params.appendChild(_node(document, "name", text=name))
     track.appendChild(params)
-    audio = _node(document, "trackAudioParameters", {
-        "audioChannelType": "mono" if channels == 1 else "stereo", "automationMode": 1, "monitoring": "false",
-        "recordArmed": "false", "solo": "false", "soloSafe": "false"})
+    audio = _node(
+        document,
+        "trackAudioParameters",
+        {
+            "audioChannelType": "mono" if channels == 1 else "stereo",
+            "automationMode": 1,
+            "monitoring": "false",
+            "recordArmed": "false",
+            "solo": "false",
+            "soloSafe": "false",
+        },
+    )
     audio.appendChild(_node(document, "trackOutput", {"outputID": master_id, "type": "trackID"}))
     audio.appendChild(_node(document, "trackInput", {"inputID": -1}))
     _neutral_components(document, audio, "track")
     track.appendChild(audio)
-    clip = _node(document, "audioClip", {
-        "clipAutoCrossfade": "true", "crossFadeHeadClipID": -1, "crossFadeTailClipID": -1,
-        "endPoint": start + frames, "fileID": file_id, "hue": -1, "id": clip_id,
-        "lockedInTime": "false", "looped": "false", "name": name, "offline": "false",
-        "select": "false", "sourceInPoint": 0, "sourceOutPoint": frames,
-        "startPoint": start, "zOrder": 0})
+    clip = _node(
+        document,
+        "audioClip",
+        {
+            "clipAutoCrossfade": "true",
+            "crossFadeHeadClipID": -1,
+            "crossFadeTailClipID": -1,
+            "endPoint": start + frames,
+            "fileID": file_id,
+            "hue": -1,
+            "id": clip_id,
+            "lockedInTime": "false",
+            "looped": "false",
+            "name": name,
+            "offline": "false",
+            "select": "false",
+            "sourceInPoint": 0,
+            "sourceOutPoint": frames,
+            "startPoint": start,
+            "zOrder": 0,
+        },
+    )
     _neutral_components(document, clip, "clip", channels)
     for tag, point in (("fadeIn", 0), ("fadeOut", frames)):
-        clip.appendChild(_node(document, tag, {
-            "crossFadeLinkType": "linkedAsymmetric", "endPoint": point,
-            "shape": 19, "startPoint": point, "type": "log"}))
+        clip.appendChild(
+            _node(
+                document,
+                tag,
+                {
+                    "crossFadeLinkType": "linkedAsymmetric",
+                    "endPoint": point,
+                    "shape": 19,
+                    "startPoint": point,
+                    "type": "log",
+                },
+            )
+        )
     mapping = _node(document, "channelMap")
     for channel_index in range(channels):
-        mapping.appendChild(_node(document, "channel", {"index": channel_index, "sourceIndex": channel_index}))
+        mapping.appendChild(
+            _node(document, "channel", {"index": channel_index, "sourceIndex": channel_index})
+        )
     clip.appendChild(mapping)
     track.appendChild(clip)
     return track
@@ -225,8 +290,101 @@ def _publish_new(path, data):
             temp_path.unlink(missing_ok=True)
 
 
-def plan_take(session_path, raw_wav, output_path, start_seconds, expected_sha256,
-               alignment_offset_ms=0, submission_id="") -> dict:
+def _append_take(
+    document,
+    session,
+    tracks,
+    files,
+    master,
+    rate,
+    raw_wav,
+    output,
+    start_seconds,
+    alignment_offset_ms,
+    submission_id,
+    media_name,
+):
+    if not isinstance(raw_wav, bytes) or len(raw_wav) > MAX_WAV_BYTES:
+        raise AuditionError("Recording exceeds the PCM WAV limit")
+    try:
+        with wave.open(io.BytesIO(raw_wav), "rb") as handle:
+            channels, width, wav_rate, frames, compression, _ = handle.getparams()
+            if compression != "NONE" or channels not in {1, 2} or width not in {1, 2, 3, 4} or not frames:
+                raise AuditionError("Recording must be a nonempty mono/stereo PCM WAV")
+            if wav_rate != rate:
+                raise AuditionError(
+                    f"Recording sample rate {wav_rate} does not match session {rate}; resample explicitly first"
+                )
+            if len(handle.readframes(frames)) != frames * channels * width:
+                raise AuditionError("Recording WAV data is truncated")
+    except (wave.Error, EOFError) as exc:
+        raise AuditionError("Recording must be an uncompressed PCM WAV") from exc
+    start = _decimal(start_seconds, "start_seconds")
+    offset = _decimal(alignment_offset_ms, "alignment_offset_ms") / 1000
+    if start < 0 or start - offset < 0:
+        raise AuditionError("Alignment places recording before zero; adjust the offset or task start")
+    position = int(((start - offset) * rate).to_integral_value(rounding=ROUND_HALF_UP))
+    if position + frames > 2**53 - 1:
+        raise AuditionError("Recording position is out of range")
+    label = "COAT take" + (" " + str(submission_id)[:80] if submission_id else "")
+    if any(ord(c) < 32 and c not in "\t\n\r" for c in label):
+        raise AuditionError("Submission ID contains unsupported control characters")
+    # The metronome track lives outside <tracks>, but also owns a track ID.
+    all_tracks = [
+        node
+        for node in session.getElementsByTagName("*")
+        if node.tagName.endswith("Track") and node.hasAttribute("id")
+    ]
+    track_id = max(_int_attr(t, "id") for t in all_tracks) + 1
+    index = _int_attr(master, "index")
+    file_id = max((_int_attr(f, "id") for f in _children(files)), default=-1) + 1
+    clip_id = max((_int_attr(c, "id") for c in tracks.getElementsByTagName("audioClip")), default=-1) + 1
+    new_track = _new_track(
+        document,
+        track_id,
+        index,
+        _int_attr(master, "id"),
+        file_id,
+        clip_id,
+        position,
+        frames,
+        channels,
+        label,
+    )
+    tracks.insertBefore(new_track, master)
+    master.setAttribute("index", str(index + 1))
+    session.setAttribute("duration", str(max(_int_attr(session, "duration"), position + frames)))
+    names = _children(session, "name")
+    if names:
+        for child in list(names[0].childNodes):
+            names[0].removeChild(child)
+        names[0].appendChild(document.createTextNode(output.name))
+    media_dir = output.parent / (output.stem + "_Media")
+    media_path = media_dir / media_name
+    files.appendChild(
+        _node(
+            document,
+            "file",
+            {
+                "absolutePath": str(media_path),
+                "id": file_id,
+                "mediaHandler": "AmioWav",
+                "relativePath": media_path.relative_to(output.parent).as_posix(),
+            },
+        )
+    )
+    return position / rate, media_path
+
+
+def plan_take(
+    session_path,
+    raw_wav,
+    output_path,
+    start_seconds,
+    expected_sha256,
+    alignment_offset_ms=0,
+    submission_id="",
+) -> dict:
     """Compute a sibling SESX and media bytes without publishing any files.
 
     A resulting negative position is rejected, never silently clamped or trimmed.
@@ -246,68 +404,50 @@ def plan_take(session_path, raw_wav, output_path, start_seconds, expected_sha256
     if hashlib.sha256(data).hexdigest() != expected_sha256:
         raise SessionConflictError("Source session changed since task creation; rebind the saved session")
     document, session, tracks, files, master, rate = _parse(data)
-    if not isinstance(raw_wav, bytes) or len(raw_wav) > MAX_WAV_BYTES:
-        raise AuditionError("Recording exceeds the PCM WAV limit")
-    try:
-        with wave.open(io.BytesIO(raw_wav), "rb") as handle:
-            channels, width, wav_rate, frames, compression, _ = handle.getparams()
-            if compression != "NONE" or channels not in {1, 2} or width not in {1, 2, 3, 4} or not frames:
-                raise AuditionError("Recording must be a nonempty mono/stereo PCM WAV")
-            if wav_rate != rate:
-                raise AuditionError(f"Recording sample rate {wav_rate} does not match session {rate}; resample explicitly first")
-            if len(handle.readframes(frames)) != frames * channels * width:
-                raise AuditionError("Recording WAV data is truncated")
-    except (wave.Error, EOFError) as exc:
-        raise AuditionError("Recording must be an uncompressed PCM WAV") from exc
-    start = _decimal(start_seconds, "start_seconds")
-    offset = _decimal(alignment_offset_ms, "alignment_offset_ms") / 1000
-    if start < 0 or start - offset < 0:
-        raise AuditionError("Alignment places recording before zero; adjust the offset or task start")
-    position = int(((start - offset) * rate).to_integral_value(rounding=ROUND_HALF_UP))
-    if position + frames > 2**53 - 1:
-        raise AuditionError("Recording position is out of range")
-    label = "COAT take" + (" " + str(submission_id)[:80] if submission_id else "")
-    if any(ord(c) < 32 and c not in "\t\n\r" for c in label):
-        raise AuditionError("Submission ID contains unsupported control characters")
-    # The metronome track lives outside <tracks>, but also owns a track ID.
-    all_tracks = [node for node in session.getElementsByTagName("*")
-                  if node.tagName.endswith("Track") and node.hasAttribute("id")]
-    track_id = max(_int_attr(t, "id") for t in all_tracks) + 1
-    index = _int_attr(master, "index")
-    file_id = max((_int_attr(f, "id") for f in _children(files)), default=-1) + 1
-    clip_id = max((_int_attr(c, "id") for c in tracks.getElementsByTagName("audioClip")), default=-1) + 1
-    new_track = _new_track(document, track_id, index, _int_attr(master, "id"),
-                           file_id, clip_id, position, frames, channels, label)
-    tracks.insertBefore(new_track, master)
-    master.setAttribute("index", str(index + 1))
-    session.setAttribute("duration", str(max(_int_attr(session, "duration"), position + frames)))
-    names = _children(session, "name")
-    if names:
-        for child in list(names[0].childNodes):
-            names[0].removeChild(child)
-        names[0].appendChild(document.createTextNode(output.name))
-    media_dir = output.parent / (output.stem + "_Media")
-    media_path = media_dir / "take.wav"
-    files.appendChild(_node(document, "file", {
-        "absolutePath": str(media_path), "id": file_id, "mediaHandler": "AmioWav",
-        "relativePath": media_path.relative_to(output.parent).as_posix()}))
+    position, media_path = _append_take(
+        document,
+        session,
+        tracks,
+        files,
+        master,
+        rate,
+        raw_wav,
+        output,
+        start_seconds,
+        alignment_offset_ms,
+        submission_id,
+        "take.wav",
+    )
     result_bytes = document.toxml(encoding="UTF-8")
     # A sibling copy retains exactly the same relative-media resolution base,
     # including sessions with Windows paths being prepared on another OS.
     if session_digest(source) != expected_sha256:
         raise SessionConflictError("Source session changed during preparation")
-    return {"output_path": str(output), "start_seconds": position / rate,
-            "media_path": str(media_path), "status": "prepared",
-            "session_bytes": result_bytes, "media_bytes": raw_wav}
+    return {
+        "output_path": str(output),
+        "start_seconds": position,
+        "media_path": str(media_path),
+        "status": "prepared",
+        "session_bytes": result_bytes,
+        "media_bytes": raw_wav,
+    }
 
 
-def merge_take(session_path, wav_path, output_path, start_seconds, expected_sha256,
-               alignment_offset_ms=0, submission_id="") -> dict:
+def merge_take(
+    session_path,
+    wav_path,
+    output_path,
+    start_seconds,
+    expected_sha256,
+    alignment_offset_ms=0,
+    submission_id="",
+) -> dict:
     """Standalone compatibility helper; the v2 kernel uses only pure plan_take."""
     source = Path(session_path).expanduser().resolve(strict=True)
     raw_wav = _read_limited(Path(wav_path), MAX_WAV_BYTES)
-    plan = plan_take(source, raw_wav, output_path, start_seconds, expected_sha256,
-                     alignment_offset_ms, submission_id)
+    plan = plan_take(
+        source, raw_wav, output_path, start_seconds, expected_sha256, alignment_offset_ms, submission_id
+    )
     media_path, output = Path(plan["media_path"]), Path(plan["output_path"])
     media_dir = media_path.parent
     media_created = False
@@ -324,4 +464,36 @@ def merge_take(session_path, wav_path, output_path, start_seconds, expected_sha2
         if media_created and not published:
             media_path.unlink(missing_ok=True)
             media_dir.rmdir()
-    return {**{key: plan[key] for key in ("output_path", "start_seconds", "media_path")}, "status": "session_copy_created"}
+    return {
+        **{key: plan[key] for key in ("output_path", "start_seconds", "media_path")},
+        "status": "session_copy_created",
+    }
+
+
+def plan_takes(session_path, selections, output, expected_sha256):
+    source = Path(session_path).resolve(strict=True)
+    data = _read_limited(source, MAX_SESSION_BYTES)
+    if hashlib.sha256(data).hexdigest() != expected_sha256:
+        raise SessionConflictError("Source session changed since task creation")
+    document, session, tracks, files, master, rate = _parse(data)
+    media, positions = [], []
+    for item in selections:
+        position, path = _append_take(
+            document,
+            session,
+            tracks,
+            files,
+            master,
+            rate,
+            item.assets["take.wav"].data,
+            output,
+            item.binding["start_seconds"],
+            item.options.get("alignment_offset_ms", 0),
+            item.contributor,
+            "take-" + item.submission_id + ".wav",
+        )
+        media.append((path, item.assets["take.wav"].content))
+        positions.append({"contributor": item.contributor, "start_seconds": position})
+    if session_digest(source) != expected_sha256:
+        raise SessionConflictError("Source session changed during preparation")
+    return document.toxml(encoding="UTF-8"), media, positions

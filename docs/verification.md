@@ -1,89 +1,110 @@
-# Kernel v2 verification — 2026-10-27 (Asia/Singapore)
+# Verification — 2026-10-30
 
-## Automated evidence
+The implementation has passed local automated checks and isolated multi-party
+network simulations. Public Funnel, native Audition, physical audio devices and
+independent users are separate evidence categories.
 
-| Layer | Evidence |
+## Results
+
+| Check | Result |
 | --- | --- |
-| Python kernel, schemas, adapters, HTTP, CLI | 81 unittest cases pass |
-| AudioWorklet PCM processor | 5 Node tests pass |
-| Three bound domains | `examples/evaluate.py` completes all three through real local HTTP and retains inspectable outputs |
-| Extension | A fourth, test-only two-file adapter registers without modifying the kernel |
-| Privacy and scope | Private sentinel text absent from guest responses; text preserves unselected bytes; JSON changes only invited pointers |
-| Retry and concurrency | Identical retries preserve IDs/files; changed payload conflicts; independent SQLite connections serialize acceptance, quotas and revocation |
-| Preview integrity | Source changes, foreign previews, unknown fields/schemas/adapters, and altered staged content fail explicitly |
-| Interrupted application | Partial output recovery only writes missing files; conflicting output is not overwritten |
-| Actual process exit | A subprocess exits via `os._exit(23)` after file publication and before receipt commit; reopening sees applying, recovery verifies bytes, and file mtime stays unchanged |
-| Conservative recovery | Changed source still produces conflict during recovery, even if output files exist |
+| Kernel, adapters, HTTP, CLI, recovery and migration | 94 Python tests and 97 subtests pass |
+| AudioWorklet clock, capture and PCM behavior | 5 Node tests pass |
+| Ten complete collaboration scenarios × four conditions × three repetitions | **120 / 120 pass** |
+| LAN HTTP browser, separate participant container | Complete contribution and file return pass |
+| Multi-chunk recording | Resumed a 1,152,044-byte WAV from offset 1,048,576; returned bytes match SHA-256 |
+| Incomplete browser drafts | Empty numeric field and unlabeled annotation survive reload; completed results submit |
+| Desktop and 390-pixel browser viewport | Reviewed rendered states; no horizontal overflow in the checked mobile editor |
+| Installed wheel in a clean virtual environment | Real server, browser assets, remote submission, saved review and returned file pass; public owner routes return 404 |
+| SQLite schema v2 → v3 | Backup created; old invitation and accepted receipt retained without reapplication |
+| Code checks | Ruff and Prettier pass |
+| Platform CI and Windows executable | Workflow configured; results are recorded separately from local checks |
+| Real Tailscale Funnel | Local service reached; account requires first-time Funnel enablement. Public round trip pending |
+| Native Audition and physical microphone | Not verified on this Linux development host |
 
-The retained evaluation report from this run is under
-`.coat/evaluations/20261026T173629.464590Z/`. The folder includes original files,
-new output files, `report.json`, and a readable `report.md`. It verifies:
+The machine-readable aggregate is [scenario-results.json](scenario-results.json).
+Detailed local outputs and screenshots are retained under `.coat/simulation/`;
+credentials, databases and test TLS private keys are excluded from Git and CI artifacts.
 
-- A selected Chinese paragraph is replaced while BOM/newline/outside-byte cases
-  are separately covered by tests. Private surrounding content is withheld.
-- Two scene graph fields change; positions, other nodes, edges and private
-  metadata remain semantically intact.
-- A synthetic PCM recording produces a new SESX clip at **15.875 seconds**
-  (16 seconds minus a 125 ms review offset), preserving the raw PCM and source.
+## Ten workflows
 
-The evaluation is a deterministic integration run. Its timings are local
-observations, not comparative performance benchmarks or evidence of usability.
+| Scenario | Participants | Independently checked result |
+| --- | --- | --- |
+| Remote vocal | Owner + one browser | Correct WAV length/rate and SESX sample position |
+| Ensemble recording | Owner + three browsers | Three takes in one session, distinct media and preserved existing tracks |
+| Shared article | Owner + two browsers | Chinese/emoji/CRLF passages combined; outside bytes unchanged |
+| Scoped code repair | Owner + one browser | Invited function repaired; trusted fixture computes its expected answer |
+| Localization | Owner + three browsers | Three scalar translations combined; other JSON values intact |
+| Scene graph review | Owner + two browsers | Label and passability updated; geometry and edges preserved |
+| Experiment data review | Owner + two browsers | Numeric CSV cells changed; other cells intact |
+| Subtitle translation | Owner + two browsers | Selected cue texts changed; timing and private cue bytes preserved |
+| Design review | Owner + two browsers | Image unchanged; sidecar contains bounded, attributed regions |
+| Human and agent configuration review | Owner + browser + programmatic client | Both contributions use the same protocol and combined decision |
 
-## Browser verification
+Each workflow runs under:
 
-Verified in the Codex in-app Chromium browser at local port 8877:
+- **Normal:** isolated owner/guest networks joined by an HTTPS proxy.
+- **Slow:** 125 ms delay on each proxy direction and 125,000 bytes/s upload pacing.
+- **Disconnect:** first upload chunk connection dropped; first submission response
+  lost after the server commits it. Retrying must leave one contribution.
+- **Restart:** owner process exits after publishing its first result file and
+  before committing the receipt. The controller restarts the container; startup
+  recovers the saved plan, and repeated acceptance preserves file modification times.
 
-- Created a Chinese text task through the owner form, opened its guest link,
-  edited and submitted the passage, prepared a server preview, and accepted it.
-  The generated `result.txt` was read back and matched the submitted text.
-- Created a scene-field example, changed both a string and a boolean in the
-  guest editor, submitted, previewed and accepted it. The actual `result.json`
-  contained exactly the two submitted values.
-- Created an audio example, checked the guest guide/microphone entry UI, and
-  submitted an explicitly synthetic PCM fixture programmatically. In the owner
-  UI, previewed at +125 ms, changed to +150 ms and verified that the old preview
-  disappeared and acceptance became disabled, then prepared/accepted +125 ms.
-  The final receipt was applied and alignment was locked to the saved value.
-- Fixed an observed UI bug during this check: editing the numeric alignment now
-  invalidates a preview on input, rather than waiting for the field to lose focus.
-- Syntax checks passed for `app.js`, `audio-workspace.js` and the processor.
+All participants use separate containers and browser profiles. They share neither
+the owner's filesystem nor its database. Chromium validates a test certificate
+whose CA is installed only inside those containers. Browser recording uses a
+synthetic microphone source and the real WebAudio/AudioWorklet code.
 
-The screenshot is retained at `.coat/browser-v2/text-roundtrip.jpg`. Local demo
-state and browser-generated files are in `.coat/browser-v2/`. These checks use
-automated browser actions with labeled fixtures; they are not an independent
-human-user study or real microphone verification.
+This is network/process isolation on **one physical Linux host**. It does not
+establish geographic internet performance, physical microphone quality, native
+Audition playback, support for every mobile browser, or independent human usability.
+The programmatic agent in scenario 10 is deterministic; it does not evaluate an LLM.
+
+## Fixes and optimization from the evaluation
+
+The initial run exposed a browser persistence race: an earlier “saved” status
+could remain visible before the newest edit committed. Saving now snapshots raw
+editor state, queues writes and acknowledges only the latest committed version.
+The complete 120-run matrix passed after the fix.
+
+The host task-list response omits full private source snapshots. Binary assets
+use resumable chunks and file-backed staging/publication rather than whole-file
+base64 request bodies. Closed invitation upload staging is reclaimed at startup.
+The owner list scrolls independently when many tasks accumulate. Recording states
+were simplified, repeated guidance removed, and microphone resources released
+when a completed take is submitted. A focused eight-run recording check covers
+both music scenarios under the four conditions after that UI/resource refinement.
+
+Observed median scenario durations in this environment were 2.83 s normal,
+5.38 s slow, 8.09 s disconnect and 4.27 s restart. They include automation and
+container overhead, and are reproducibility observations rather than product
+latency promises or comparisons with other tools.
 
 ## Reproduce
 
 ```sh
-python3 -m unittest discover -s tests -v
+python -m pip install -e ".[dev]"
+python -m pytest -q
 node tests/recorder-worklet.test.cjs
-python3 examples/evaluate.py
+python -m build
+python scripts/installed_check.py
+python scripts/simulation_setup.py
+docker compose -p coat-evaluation -f scenarios/compose.yaml up --build -d
+python -m scenarios.run --repetitions 3
+python -m scenarios.probes
+docker compose -p coat-evaluation -f scenarios/compose.yaml exec -T -u 0 owner python -m scenarios.ui
+docker compose -p coat-evaluation -f scenarios/compose.yaml down
 ```
 
-The Python runtime has no external dependency. HTTP tests need local loopback
-network access. Node is only needed for frontend/processor developer checks.
-Test and evaluation temporary artifacts live under ignored COAT `.coat/` storage.
+On Linux, set `COAT_UID` and `COAT_GID` to your UID/GID if they differ from 1000.
+The scenario controller needs Docker and OpenSSL. CI runs one repetition of all
+40 scenario/condition pairs plus the LAN, upload and UI checks.
 
-## Limits that remain
+## Meaning of a successful return
 
-- Real microphone capture, device latency, drift, clipping and browser processing.
-- Native Adobe Audition opening/playback, especially mono routing and third-party
-  effect preservation. XML correctness is not a substitute for this check.
-- Remote two-device HTTPS collaboration and phone/Bluetooth recording quality.
-- Independent human collaborators completing tasks without developer coaching.
-- Automatic extraction of a selection from arbitrary applications.
-
-File delivery creates new copies. Whole-file source hashes reject any saved
-source change; there is no automatic rebasing. Multiple accepted contributions
-from one base create independent copies, not cumulative edits. Publication is
-atomic per file, not atomic across multiple files. Filesystems without hard-link
-support fail explicitly. Trusted adapters and the local filesystem are part of
-the host trust boundary; this is not an untrusted-plugin sandbox.
-
-## Receipt meaning
-
-`accepted` is an owner's decision. `application.status` independently reports
-`applying`, `applied`, `conflict`, or `failed`. An interrupted `applying` operation
-requires explicit recovery. `applied` means the planned output files were
-published and verified; it does not mean a native application has opened them.
+`accepted` records an owner's decision. `application.status` separately reports
+`applying`, `applied`, `conflict` or `failed`. `applied` means the reviewed output
+files were published and their digests checked. It does not assert that another
+application has opened or rendered them. Multiple-file publication is recoverable,
+not atomic as one group; hard-link-capable local filesystems are required.

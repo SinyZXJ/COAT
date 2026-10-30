@@ -1,47 +1,53 @@
 # Contributing to COAT
 
 COAT gives a bounded contribution a workspace and a reviewed route back to its
-source. Audio, text and fields are examples of a shared kernel, not separate
-collaboration engines.
-
-## Design
+source. New domains extend the same kernel.
 
 > Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.
 
-Use the layout to connect the task, contribution and next action. Remove repeated
-explanations and decorative labels; keep meaningful form labels, accessibility,
-access scope and errors. Show technical metadata only where it helps a decision
-or under details. Follow [the project instructions](AGENTS.md).
+Use grouping and control placement to clarify the task and next action. Preserve
+accessible labels, scope, conflicts and recovery. Follow [AGENTS.md](AGENTS.md).
 
 ## Development
 
-Python 3.11+; no third-party runtime dependencies. Node.js is optional for the
-AudioWorklet tests. Run:
+Python 3.11+, Node for browser formatting/audio processor checks, and Docker plus
+OpenSSL for the isolated collaboration environment:
 
 ```sh
-python3 -m unittest discover -s tests -v
-node tests/recorder-worklet.test.cjs
-python3 examples/evaluate.py
+python -m venv .venv
+# Activate .venv using your platform's shell.
+python -m pip install -e ".[dev]"
+npm ci --ignore-scripts
+python -m ruff format coat scripts scenarios tests
+npm run format
+python -m ruff check coat scripts scenarios tests
+python -m pytest -q
+npm run test:audio
+python -m build
+python scripts/installed_check.py
 ```
 
-Keep local source bindings, capability tokens, recordings and evaluation
-outputs inside ignored `.coat/` storage. Do not commit personal media or tokens.
+The README contains the full scenario command. On Linux, if your UID/GID is not
+1000, export `COAT_UID=$(id -u)` and `COAT_GID=$(id -g)` before Docker Compose.
+The owner container writes as your user; participant containers cannot mount its
+files. Test credentials, certificates and sources stay under ignored `.coat/`.
+CI uploads only the sanitized report and screenshots, never database or key files.
 
-## Adding an adapter
+## Adapters
 
-Implement the Protocol in `coat/contracts.py`, register a trusted instance with
-`Registry`, and use `Store(..., registry=registry)`. `prepare` explicitly selects
-shared context; `validate_result` enforces domain constraints; `plan` returns
-exact proposed bytes and version checks without publishing destination files.
-The kernel owns permissions, submission identity, preview, review and recovery.
+Implement `prepare`, `validate_result` and `plan` from `coat.contracts.Adapter`.
+Optionally implement `compose(selections, operation_id, export_dir)` for compatible
+multi-contribution changes. Register an instance with `Registry`, then pass that
+registry to `Store`. Planning returns summaries, source checks and proposed bytes;
+only the kernel publishes them.
 
-Provide an actual round-trip test with a representative fixture. Check both
-what changes and what must remain intact. Include source-change and invalid
-result cases. A renderer is optional: the generic JSON workspace can serve a
-new result contract, while a tailored editor can improve the human experience.
+Provide a representative round trip with an independent expected result. Verify
+what changes and what stays intact, plus meaningful source-conflict or invalid
+result cases. A dedicated editor is optional; unknown workspaces use a JSON
+editor. No task-supplied code or markup is executed.
 
 Document limits precisely. File-format checks do not establish native app
 compatibility, synthetic audio does not establish recording quality, and a
-successful programmatic task does not establish human usefulness.
+successful automated workflow does not establish human usefulness.
 
-Read [the design](docs/kernel-design.md) and [protocol contract](CONTRACT.md).
+[Design](docs/kernel-design.md) · [Protocol](CONTRACT.md) · [Evidence](docs/verification.md)

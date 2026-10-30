@@ -14,7 +14,7 @@ function recorder() {
   const context = vm.createContext({AudioWorkletProcessor, Float32Array, Math,
     Number, sampleRate:48000, currentFrame:0,
     registerProcessor: (name, constructor) => { Processor = constructor; }});
-  vm.runInContext(fs.readFileSync(path.join(__dirname,'../web/recorder-worklet.js'),'utf8'),context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../coat/web/recorder-worklet.js'),'utf8'),context);
   const instance = new Processor();
   return {messages, instance, context, arm(start,length) {
     instance.port.onmessage({data:{type:'arm',startFrame:start,length}});

@@ -1,4 +1,5 @@
 """Explicit host composition; the collaboration kernel knows no task kinds."""
+
 from .contracts import AdapterError
 
 
@@ -31,4 +32,17 @@ def default_registry():
     from .adapters.audio import AudioAdapter
     from .adapters.text import TextAdapter
     from .adapters.fields import FieldsAdapter
-    return Registry([AudioAdapter(), TextAdapter(), FieldsAdapter()])
+    from .adapters.table import TableAdapter
+    from .adapters.subtitles import SubtitleAdapter
+    from .adapters.annotations import AnnotationAdapter
+
+    return Registry(
+        [
+            AudioAdapter(),
+            TextAdapter(),
+            FieldsAdapter(),
+            TableAdapter(),
+            SubtitleAdapter(),
+            AnnotationAdapter(),
+        ]
+    )

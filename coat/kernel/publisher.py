@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import shutil
 from pathlib import Path
 import tempfile
 
@@ -21,7 +22,11 @@ def publish_new(path, data):
     try:
         with tempfile.NamedTemporaryFile(prefix=".coat-", dir=path.parent, delete=False) as stream:
             temporary = Path(stream.name)
-            stream.write(data)
+            if isinstance(data, Path):
+                with data.open("rb") as source:
+                    shutil.copyfileobj(source, stream, 1024 * 1024)
+            else:
+                stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
         os.link(temporary, path)

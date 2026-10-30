@@ -11,8 +11,15 @@ from __future__ import annotations
 from pathlib import Path
 
 from coat.contracts import AdapterError, PreparedChange, PreparedTask, Write
-from .files import (checked_snapshot, copy_path, read_source, require_no_assets,
-                    require_no_options, snapshot, text_value)
+from .files import (
+    checked_snapshot,
+    copy_path,
+    read_source,
+    require_no_assets,
+    require_no_options,
+    snapshot,
+    text_value,
+)
 
 
 MAX_REPLACEMENT_LENGTH = 100_000
@@ -28,8 +35,7 @@ def _decode(data: bytes) -> str:
 
 def _selection(binding: dict, text: str) -> tuple[int, int]:
     start, end = binding.get("start"), binding.get("end")
-    if (type(start) is not int or type(end) is not int
-            or not 0 <= start < end <= len(text)):
+    if type(start) is not int or type(end) is not int or not 0 <= start < end <= len(text):
         raise AdapterError("Choose a nonempty [start, end) interval in Unicode code points.", "invalid_scope")
     return start, end
 
@@ -59,11 +65,15 @@ class TextAdapter:
         if len(selected) > MAX_REPLACEMENT_LENGTH:
             raise AdapterError("Choose at most 100000 characters for a text invitation.", "scope_too_large")
         context = {"text": selected, "max_length": limit, "offset_unit": "unicode_codepoints"}
-        schema = {"type": "object", "properties": {
-            "replacement": {"type": "string", "maxLength": limit}},
-            "required": ["replacement"], "additionalProperties": False}
-        return PreparedTask(context=context, result_schema=schema, workspace=self.kind,
-                            assets={}, binding=private)
+        schema = {
+            "type": "object",
+            "properties": {"replacement": {"type": "string", "maxLength": limit}},
+            "required": ["replacement"],
+            "additionalProperties": False,
+        }
+        return PreparedTask(
+            context=context, result_schema=schema, workspace=self.kind, assets={}, binding=private
+        )
 
     def validate_result(self, context, result, assets) -> None:
         require_no_assets(assets)
@@ -71,14 +81,20 @@ class TextAdapter:
             raise AdapterError("Submit exactly one replacement text field.", "invalid_result")
         text_value(result["replacement"], "Replacement", context["max_length"])
 
-    def plan(self, context, binding, result, assets, options, operation_id, export_dir: Path) -> PreparedChange:
+    def plan(
+        self, context, binding, result, assets, options, operation_id, export_dir: Path
+    ) -> PreparedChange:
         require_no_options(options)
         self.validate_result(context, result, assets)
         replacement = result["replacement"]
         checks = []
-        summary = {"kind": self.kind, "before": context["text"], "after": replacement,
-                   "changed": context["text"] != replacement,
-                   "offset_unit": "unicode_codepoints"}
+        summary = {
+            "kind": self.kind,
+            "before": context["text"],
+            "after": replacement,
+            "changed": context["text"] != replacement,
+            "offset_unit": "unicode_codepoints",
+        }
         if binding is None:
             output = Path(export_dir) / "result.txt"
             output_bytes = replacement.encode("utf-8")
@@ -88,17 +104,58 @@ class TextAdapter:
             full_text = _decode(original)
             start, end = _selection(binding, full_text)
             if full_text[start:end] != context["text"]:
-                raise AdapterError("The selected text no longer matches the private snapshot.", "invalid_binding")
+                raise AdapterError(
+                    "The selected text no longer matches the private snapshot.", "invalid_binding"
+                )
             byte_start = len(full_text[:start].encode("utf-8"))
             byte_end = len(full_text[:end].encode("utf-8"))
             prefix, suffix = original[:byte_start], original[byte_end:]
             output_bytes = prefix + replacement.encode("utf-8") + suffix
             output = copy_path(source, operation_id)
             checks = [check]
-            summary["scope"] = {"type": "text_interval", "start": start, "end": end,
-                                "outside_bytes_preserved": True}
-        return PreparedChange(summary=summary, checks=checks,
-                              writes=[Write(path=output, data=output_bytes, media_type="text/plain; charset=utf-8")])
+            summary["scope"] = {
+                "type": "text_interval",
+                "start": start,
+                "end": end,
+                "outside_bytes_preserved": True,
+            }
+        return PreparedChange(
+            summary=summary,
+            checks=checks,
+            writes=[Write(path=output, data=output_bytes, media_type="text/plain; charset=utf-8")],
+        )
+
+    def compose(self, selections, operation_id, export_dir):
+        from .compose import same_source
+
+        binding = same_source(selections)
+        source, data, check = checked_snapshot(binding)
+        original = _decode(data)
+        edits = []
+        for item in selections:
+            self.plan(
+                item.context, item.binding, item.result, item.assets, item.options, operation_id, export_dir
+            )
+            start, end = _selection(item.binding, original)
+            edits.append((start, end, item.result["replacement"]))
+        edits.sort()
+        if any(a[1] > b[0] for a, b in zip(edits, edits[1:])):
+            raise AdapterError(
+                "The selected text contributions overlap. Select one for each passage.",
+                "composition_conflict",
+                409,
+            )
+        output = original
+        for start, end, replacement in reversed(edits):
+            output = output[:start] + replacement + output[end:]
+        return PreparedChange(
+            {
+                "kind": self.kind,
+                "changes": [{"path": f"{a}:{b}", "before": original[a:b], "after": v} for a, b, v in edits],
+            },
+            [check],
+            [Write(copy_path(source, operation_id), output.encode("utf-8"), "text/plain; charset=utf-8")],
+        )
 
 
 Adapter = TextAdapter

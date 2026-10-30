@@ -38,9 +38,12 @@ def read_source(value) -> tuple[Path, bytes]:
 
 def snapshot(path: Path, data: bytes, **selection) -> dict:
     """Keep the complete immutable snapshot only in the private binding."""
-    return {"path": str(path), "sha256": digest(data),
-            "source_snapshot_base64": base64.b64encode(data).decode("ascii"),
-            **selection}
+    return {
+        "path": str(path),
+        "sha256": digest(data),
+        "source_snapshot_base64": base64.b64encode(data).decode("ascii"),
+        **selection,
+    }
 
 
 def checked_snapshot(binding: dict) -> tuple[Path, bytes, SourceCheck]:
@@ -60,11 +63,17 @@ def checked_snapshot(binding: dict) -> tuple[Path, bytes, SourceCheck]:
     try:
         path, current = read_source(binding.get("path"))
     except AdapterError as exc:
-        raise AdapterError("The source is no longer available. Create a new invitation from the current file.",
-                           "source_conflict", 409) from exc
+        raise AdapterError(
+            "The source is no longer available. Create a new invitation from the current file.",
+            "source_conflict",
+            409,
+        ) from exc
     if digest(current) != expected:
-        raise AdapterError("The source has changed since this invitation was created. Create a new invitation from the current file.",
-                           "source_conflict", 409)
+        raise AdapterError(
+            "The source has changed since this invitation was created. Create a new invitation from the current file.",
+            "source_conflict",
+            409,
+        )
     return path, data, SourceCheck(path=path, sha256=expected)
 
 
@@ -77,7 +86,9 @@ def copy_path(source: Path, operation_id: str) -> Path:
 
 def require_no_assets(assets) -> None:
     if not isinstance(assets, dict) or assets:
-        raise AdapterError("This task accepts structured content only, without uploaded assets.", "invalid_assets")
+        raise AdapterError(
+            "This task accepts structured content only, without uploaded assets.", "invalid_assets"
+        )
 
 
 def require_no_options(options) -> None:

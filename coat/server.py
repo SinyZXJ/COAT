@@ -1,23 +1,39 @@
-"""Small authenticated HTTP server; no public relay or DAW remote control."""
+"""ASGI transport. The public app has no owner routes, even with an owner token."""
 
 from __future__ import annotations
 
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
-import mimetypes
+import logging
 from pathlib import Path
 import re
 import socket
 from urllib.parse import urlsplit
 
-from . import __version__
-from .store import Store, StoreError
-from .contracts import AdapterError
+from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
+from starlette.requests import Request
+from starlette.responses import JSONResponse, FileResponse
+from starlette.routing import Route
+import uvicorn
 
+from . import __version__
+from .contracts import AdapterError
+from .paths import web_directory
+from .store import Store, StoreError
+from .sources import Sources
+from .kernel.uploads import CHUNK_BYTES
 
 MAX_BODY_BYTES = 40 * 1024 * 1024
-WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+WEB_DIR = web_directory()
+log = logging.getLogger("coat")
+
+
+def _is_loopback(host):
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return host == "localhost" or bool(host and host.endswith(".localhost"))
 
 
 def _unique_object(pairs):
@@ -29,233 +45,343 @@ def _unique_object(pairs):
     return result
 
 
-def _is_loopback(hostname):
-    try:
-        return ipaddress.ip_address(hostname).is_loopback
-    except ValueError:
-        return hostname == "localhost" or bool(hostname and hostname.endswith(".localhost"))
-
-
-class CoatHTTPServer(ThreadingHTTPServer):
-    daemon_threads = True
-    allow_reuse_address = True
-
-    def server_close(self):
-        super().server_close()
-        if getattr(self, "owns_store", False):
-            self.store.close()
-
-
-class Handler(BaseHTTPRequestHandler):
-    server_version = "COAT/" + __version__
-    sys_version = ""
-
-    def log_message(self, format, *args):
-        # Request paths contain bearer capabilities, so never log them.
-        pass
-
-    def setup(self):
-        super().setup()
-        self.connection.settimeout(20)
-
-    @property
-    def store(self):
-        return self.server.store
-
-    def _headers(self, status, content_type, length):
-        self.send_response(status)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(length))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("X-Frame-Options", "DENY")
-        self.send_header("Permissions-Policy", "microphone=(self), camera=()")
-        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
-        self.end_headers()
-
-    def _json(self, value, status=200):
-        data = json.dumps(value, ensure_ascii=False, allow_nan=False).encode()
-        self._headers(status, "application/json; charset=utf-8", len(data))
-        self.wfile.write(data)
-
-    def _file(self, path, content_type=None):
-        path = Path(path)
-        if not path.is_file():
-            raise StoreError("File not found.", "not_found", 404)
-        data = path.read_bytes()
-        self._headers(200, content_type or mimetypes.guess_type(path.name)[0] or "application/octet-stream", len(data))
-        self.wfile.write(data)
-
-    def _guard(self, *, write=False):
-        hosts = self.headers.get_all("Host", [])
-        if len(hosts) != 1 or hosts[0].lower() not in self.server.allowed_hosts:
-            raise StoreError("Unrecognized request host.", "invalid_host", 403)
-        if write:
-            origin = self.headers.get("Origin")
-            if origin:
-                parsed = urlsplit(origin)
-                if parsed.scheme not in ("http", "https") or parsed.netloc.lower() != hosts[0].lower() or parsed.path or parsed.query or parsed.fragment or parsed.username:
-                    raise StoreError("Browser writes must come from the same origin.", "invalid_origin", 403)
-                public = urlsplit(self.store.public_url)
-                if parsed.netloc.lower() == public.netloc.lower() and parsed.scheme != public.scheme:
-                    raise StoreError("Browser writes must use the configured origin.", "invalid_origin", 403)
-            if self.headers.get("Sec-Fetch-Site") == "cross-site":
-                raise StoreError("Cross-site writes are not allowed.", "invalid_origin", 403)
-
-    def _owner(self):
-        value = self.headers.get("Authorization", "")
-        if not value.startswith("Bearer ") or not self.store.check_owner(value[7:]):
-            raise StoreError("Owner authorization is required.", "unauthorized", 401)
-
-    def _body(self):
-        if self.headers.get("Transfer-Encoding"):
-            raise StoreError("Chunked uploads are not supported.", "invalid_body", 400)
-        lengths = self.headers.get_all("Content-Length", [])
-        if len(lengths) != 1:
-            raise StoreError("A single Content-Length is required.", "length_required", 411)
+async def body(request, *, binary=False):
+    limit = CHUNK_BYTES if binary else MAX_BODY_BYTES
+    lengths = request.headers.getlist("content-length")
+    if len(lengths) > 1:
+        raise StoreError("Use one Content-Length header.", "invalid_body")
+    if lengths:
         try:
             length = int(lengths[0])
         except ValueError:
             raise StoreError("Invalid Content-Length.", "invalid_body")
-        if length < 0 or length > MAX_BODY_BYTES:
-            raise StoreError("Request exceeds the 40 MiB limit.", "body_too_large", 413)
-        if length == 0:
-            return {}
-        if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
-            raise StoreError("Use application/json.", "unsupported_media_type", 415)
-        raw = self.rfile.read(length)
-        if len(raw) != length:
-            raise StoreError("The request body was interrupted.", "invalid_body")
-        try:
-            result = json.loads(raw, object_pairs_hook=_unique_object, parse_constant=lambda x: (_ for _ in ()).throw(ValueError(x)))
-        except (ValueError, UnicodeDecodeError, RecursionError):
-            raise StoreError("The request body must be valid finite JSON.", "invalid_json")
+        if length < 0:
+            raise StoreError("Invalid Content-Length.", "invalid_body")
+        if length > limit:
+            raise StoreError("Request exceeds its size limit.", "body_too_large", 413)
+    if not binary and request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
+        raise StoreError("Use application/json.", "unsupported_media_type", 415)
+    data = bytearray()
+    async for block in request.stream():
+        data.extend(block)
+        if len(data) > limit:
+            raise StoreError("Request exceeds its size limit.", "body_too_large", 413)
+    if binary:
+        return bytes(data)
+    try:
+        result = json.loads(
+            data or b"{}",
+            object_pairs_hook=_unique_object,
+            parse_constant=lambda x: (_ for _ in ()).throw(ValueError(x)),
+        )
         if not isinstance(result, dict):
-            raise StoreError("The request body must be a JSON object.", "invalid_json")
+            raise ValueError()
         return result
+    except (ValueError, RecursionError, UnicodeError):
+        raise StoreError("The request must contain a finite JSON object.", "invalid_json")
 
-    def _dispatch(self, write=False):
-        self._guard(write=write)
-        path = urlsplit(self.path).path
-        if path.startswith("/api/v2/owner/"):
-            self._owner()
-        if not write:
-            if path == "/api/health":
-                bound_host = self.server.server_address[0]
-                advertised_host = urlsplit(self.store.public_url).hostname
-                return self._json({"name": "COAT", "version": __version__,
-                    "local_only": _is_loopback(advertised_host),
-                    "bind_loopback": _is_loopback(bound_host), "public_url": self.store.public_url})
-            if path == "/api/v2/owner/adapters":
-                return self._json({"adapters": self.store.registry.describe(), "protocol_version": 2})
-            if path == "/api/v2/owner/tasks":
-                return self._json({"tasks": self.store.list_tasks()})
-            match = re.fullmatch(r"/api/v2/owner/tasks/([a-f0-9-]+)", path)
-            if match:
-                return self._json(self.store.get_task(match[1]))
-            match = re.fullmatch(r"/api/v2/owner/tasks/([a-f0-9-]+)/assets/([A-Za-z0-9._-]+)", path)
-            if match:
-                return self._file(*self.store.task_asset(match[2], task_id=match[1]))
-            match = re.fullmatch(r"/api/v2/owner/tasks/([a-f0-9-]+)/submissions/([a-f0-9-]+)/assets/([A-Za-z0-9._-]+)", path)
-            if match:
-                return self._file(*self.store.submission_asset(match[1], match[2], match[3]))
-            match = re.fullmatch(r"/api/v2/owner/operations/([a-f0-9-]+)", path)
-            if match:
-                return self._json(self.store.get_operation(match[1]))
-            match = re.fullmatch(r"/api/v2/guest/([A-Za-z0-9_-]+)(?:/assets/([A-Za-z0-9._-]+))?", path)
-            if match:
-                if match[2]:
-                    return self._file(*self.store.task_asset(match[2], token=match[1]))
-                return self._json(self.store.get_guest_task(match[1]))
-            if path == "/" or re.fullmatch(r"/c/[A-Za-z0-9_-]{40,64}", path):
-                return self._file(WEB_DIR / "index.html", "text/html; charset=utf-8")
-            # Serve only immediate, code-owned JS/CSS assets, never arbitrary paths.
-            name = path.removeprefix("/")
-            static = WEB_DIR / name
-            if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.(?:js|css)", name):
-                return self._file(static, "text/javascript; charset=utf-8" if static.suffix == ".js" else "text/css; charset=utf-8")
-        else:
-            payload = self._body()
-            if path == "/api/v2/owner/tasks":
-                if {"source_binding", "binding"} & set(payload):
-                    raise StoreError("Source bindings can only be created by the local CLI or SDK.", "local_binding_only", 403)
-                return self._json(self.store.create_task(payload), 201)
-            if path == "/api/v2/owner/demo":
+
+def make_app(store, *, role="guest", allowed_hosts=None, root=None, connections=None, bind_loopback=True):
+    allowed_hosts = allowed_hosts if allowed_hosts is not None else set()
+    sources = Sources(store, root or Path.home())
+
+    def connection_status():
+        state = (
+            connections.describe()
+            if connections
+            else {"mode": "custom", "status": "ready", "url": store.public_url, "message": ""}
+        )
+        if state["status"] == "ready" and state["url"]:
+            store.public_url = state["url"]
+        return state
+
+    def dispatch(request, payload):
+        path = request.url.path
+        method = request.method
+        owner = path.startswith("/api/v2/owner/")
+        if owner:
+            if role == "guest":
+                raise StoreError("Route not found.", "not_found", 404)
+            authorization = request.headers.get("authorization", "")
+            if not authorization.startswith("Bearer ") or not store.check_owner(authorization[7:]):
+                raise StoreError("Owner authorization is required.", "unauthorized", 401)
+        elif role == "owner" and path.startswith("/api/v2/guest/"):
+            raise StoreError("Use the invitation address.", "not_found", 404)
+        if path == "/api/health" and method == "GET":
+            state = connection_status()
+            value = {
+                "name": "COAT",
+                "version": __version__,
+                "role": role,
+                "local_only": _is_loopback(urlsplit(store.public_url).hostname),
+                "bind_loopback": bind_loopback,
+            }
+            if role != "guest":
+                value.update(public_url=store.public_url, connection=state)
+            return value
+        if owner:
+            suffix = path.removeprefix("/api/v2/owner/")
+            if suffix == "adapters" and method == "GET":
+                return {"adapters": store.registry.describe(), "protocol_version": 2}
+            if suffix == "tasks":
+                if method == "GET":
+                    tasks = store.list_tasks()
+                    for task in tasks:
+                        task.pop("source_binding", None)
+                    return {"tasks": tasks}
+                if method == "POST":
+                    return JSONResponse(store.create_task(payload), 201)
+            if suffix == "sources" and method == "GET":
+                return sources.browse(request.query_params.get("path"))
+            if suffix == "sources/inspect" and method == "POST":
+                return sources.inspect(payload.get("path"))
+            if suffix == "sources/tasks" and method == "POST":
+                return JSONResponse(sources.create(payload), 201)
+            if suffix == "sources/image" and method == "GET":
+                path = sources.path(request.query_params.get("path"))
+                from .adapters.annotations import dimensions
+
+                _, _, media = dimensions(path.read_bytes())
+                return FileResponse(path, media_type=media)
+            if suffix == "connection":
+                if method == "GET":
+                    return connection_status()
+                if method == "POST" and connections:
+                    if payload.get("action") == "stop":
+                        return connections.stop()
+                    value = connections.start(payload.get("mode", "remote"), payload.get("url"))
+                    connection_status()
+                    return value
+            if suffix == "compositions" and method == "POST":
+                return store.collaboration.preview(payload.get("selections"))
+            if suffix == "demo" and method == "POST":
                 from .examples import create_demo
-                if set(payload) - {"kind"}:
-                    raise StoreError("Use kind to select a demo.")
-                return self._json(create_demo(self.store, payload.get("kind", "text.replace")), 201)
-            match = re.fullmatch(r"/api/v2/owner/tasks/([a-f0-9-]+)/revoke", path)
-            if match:
-                return self._json(self.store.revoke_task(match[1]))
-            match = re.fullmatch(r"/api/v2/owner/tasks/([a-f0-9-]+)/submissions/([a-f0-9-]+)/(preview|review)", path)
-            if match:
-                if match[3] == "preview":
-                    if set(payload) - {"options"}:
-                        raise StoreError("Preview accepts an options object.")
-                    return self._json(self.store.preview(match[1], match[2], payload.get("options", {})))
-                return self._json(self.store.review(match[1], match[2], payload))
-            match = re.fullmatch(r"/api/v2/owner/operations/([a-f0-9-]+)/recover", path)
-            if match:
-                if payload:
-                    raise StoreError("Recovery uses the saved plan; no overrides are accepted.")
-                return self._json(self.store.recover(match[1]))
-            match = re.fullmatch(r"/api/v2/guest/([A-Za-z0-9_-]+)/submissions", path)
-            if match:
-                return self._json(self.store.submit(match[1], payload), 201)
-        if path.startswith("/api/owner/") or path.startswith("/api/guest/"):
-            raise StoreError("COAT now uses protocol v2. Original v1 data is preserved; create a new invitation.", "protocol_retired", 410)
+
+                return JSONResponse(create_demo(store, payload.get("kind", "text.replace")), 201)
+            if match := re.fullmatch(r"tasks/([a-f0-9-]+)", suffix):
+                if method == "GET":
+                    return store.get_task(match[1])
+            if match := re.fullmatch(r"tasks/([a-f0-9-]+)/revoke", suffix):
+                if method == "POST":
+                    return store.revoke_task(match[1])
+            if match := re.fullmatch(r"tasks/([a-f0-9-]+)/invitations", suffix):
+                if method == "POST":
+                    return store.collaboration.invite(match[1], payload.get("label", ""))
+            if match := re.fullmatch(r"invitations/([a-f0-9-]+)/revoke", suffix):
+                if method == "POST":
+                    return store.collaboration.revoke(match[1])
+            if match := re.fullmatch(r"tasks/([a-f0-9-]+)/assets/([A-Za-z0-9._-]+)", suffix):
+                if method == "GET":
+                    path, media = store.task_asset(match[2], task_id=match[1])
+                    return FileResponse(path, media_type=media)
+            if match := re.fullmatch(
+                r"tasks/([a-f0-9-]+)/submissions/([a-f0-9-]+)/assets/([A-Za-z0-9._-]+)", suffix
+            ):
+                if method == "GET":
+                    path, media = store.submission_asset(match[1], match[2], match[3])
+                    return FileResponse(path, media_type=media)
+            if match := re.fullmatch(r"tasks/([a-f0-9-]+)/submissions/([a-f0-9-]+)/(preview|review)", suffix):
+                if method == "POST":
+                    return (
+                        store.preview(match[1], match[2], payload.get("options", {}))
+                        if match[3] == "preview"
+                        else store.review(match[1], match[2], payload)
+                    )
+            if match := re.fullmatch(r"operations/([a-f0-9-]+)(?:/(accept|recover|open))?", suffix):
+                if method == "GET" and not match[2]:
+                    return store.get_operation(match[1])
+                if method == "POST":
+                    if match[2] == "accept":
+                        return store.collaboration.accept(match[1])
+                    if match[2] == "recover":
+                        return store.recover(match[1])
+                    if match[2] == "open":
+                        return sources.open_output(match[1], payload.get("index", 0))
+        if match := re.fullmatch(r"/api/v2/guest/([A-Za-z0-9_-]+)(?:/(.*))?", path):
+            token, suffix = match[1], match[2]
+            if suffix is None and method == "GET":
+                return store.get_guest_task(token)
+            if suffix == "receipts" and method == "GET":
+                return {"receipts": store.collaboration.guest_receipts(token)}
+            if suffix == "submissions" and method == "POST":
+                return JSONResponse(store.submit(token, payload), 201)
+            if suffix == "uploads" and method == "POST":
+                return JSONResponse(store.uploads.create(token, payload), 201)
+            if asset := re.fullmatch(r"assets/([A-Za-z0-9._-]+)", suffix or ""):
+                if method == "GET":
+                    path, media = store.task_asset(asset[1], token=token)
+                    return FileResponse(path, media_type=media)
+            if upload := re.fullmatch(r"uploads/([a-f0-9-]+)(?:/(complete))?", suffix or ""):
+                if method == "GET" and not upload[2]:
+                    return store.uploads.status(token, upload[1])
+                if method == "PUT" and not upload[2]:
+                    try:
+                        offset = int(request.headers.get("upload-offset", "-1"))
+                    except ValueError:
+                        raise StoreError("Upload-Offset must be an integer.")
+                    return store.uploads.put(token, upload[1], offset, payload)
+                if method == "POST" and upload[2]:
+                    return store.uploads.finish(token, upload[1])
+        if method in ("GET", "HEAD"):
+            if path == "/" or re.fullmatch(r"/c/[A-Za-z0-9_-]{40,64}", path):
+                return FileResponse(WEB_DIR / "index.html", media_type="text/html")
+            name = path.removeprefix("/")
+            if (
+                re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.(?:js|css|svg)", name)
+                and (WEB_DIR / name).is_file()
+            ):
+                return FileResponse(WEB_DIR / name)
+        if path.startswith(("/api/owner/", "/api/guest/")):
+            raise StoreError("This API version has been retired.", "protocol_retired", 410)
         raise StoreError("Route not found.", "not_found", 404)
 
-    def _handle(self, write=False):
+    async def endpoint(request: Request):
         try:
-            self._dispatch(write)
+            connection_status()
+            host = request.headers.get("host", "").lower()
+            hosts = allowed_hosts | {urlsplit(store.public_url).netloc.lower()}
+            if len(request.headers.getlist("host")) != 1 or host not in hosts:
+                raise StoreError("Unrecognized request host.", "invalid_host", 403)
+            if request.method not in ("GET", "HEAD"):
+                origin = request.headers.get("origin")
+                public = urlsplit(store.public_url)
+                if origin:
+                    parsed = urlsplit(origin)
+                    if (
+                        parsed.scheme not in ("http", "https")
+                        or parsed.netloc.lower() != host
+                        or parsed.path
+                        or parsed.query
+                        or parsed.fragment
+                        or parsed.username
+                    ):
+                        raise StoreError(
+                            "Browser writes must come from the same origin.", "invalid_origin", 403
+                        )
+                    if host == public.netloc.lower() and parsed.scheme != public.scheme:
+                        raise StoreError("Use the configured origin.", "invalid_origin", 403)
+                if request.headers.get("sec-fetch-site") == "cross-site":
+                    raise StoreError("Cross-origin access is not enabled.", "invalid_origin", 403)
+            # Reject public owner routes before reading their bodies.
+            if role == "guest" and request.url.path.startswith("/api/v2/owner/"):
+                raise StoreError("Route not found.", "not_found", 404)
+            payload = (
+                await body(request, binary=request.method == "PUT")
+                if request.method in ("POST", "PUT")
+                else None
+            )
+            result = await run_in_threadpool(dispatch, request, payload)
+            response = result if isinstance(result, (FileResponse, JSONResponse)) else JSONResponse(result)
         except (StoreError, AdapterError) as exc:
-            self._json({"error": str(exc), "code": exc.code}, exc.status)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
-        except (TimeoutError, socket.timeout):
-            try:
-                self._json({"error": "Request timed out.", "code": "request_timeout"}, 408)
-            except OSError:
-                pass
+            response = JSONResponse({"error": str(exc), "code": exc.code}, exc.status)
+        except (ValueError, OSError) as exc:
+            response = JSONResponse(
+                {
+                    "error": str(exc) if role != "guest" else "The request could not be completed.",
+                    "code": "invalid_request",
+                },
+                400,
+            )
         except Exception:
-            # Do not disclose local paths or Python tracebacks to capability holders.
-            self._json({"error": "The server could not complete this request.", "code": "internal_error"}, 500)
+            log.exception("Request failed (path and capabilities omitted)")
+            response = JSONResponse(
+                {"error": "The server could not complete this request.", "code": "internal_error"}, 500
+            )
+        response.headers.update(
+            {
+                "Cache-Control": "no-store",
+                "Referrer-Policy": "no-referrer",
+                "X-Content-Type-Options": "nosniff",
+                "X-Frame-Options": "DENY",
+                "Permissions-Policy": "microphone=(self), camera=()",
+                "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+            }
+        )
+        return response
 
-    def do_GET(self):
-        self._handle()
-
-    def do_POST(self):
-        self._handle(True)
-
-    def do_OPTIONS(self):
-        self._json({"error": "Cross-origin access is not enabled.", "code": "method_not_allowed"}, 405)
-
-    def send_error(self, code, message=None, explain=None):
-        self._json({"error": "The HTTP request could not be handled.", "code": "http_error"}, code)
+    return Starlette(
+        routes=[Route("/{path:path}", endpoint, methods=["GET", "HEAD", "POST", "PUT", "OPTIONS"])]
+    )
 
 
-def make_server(host="127.0.0.1", port=8765, data_dir=".coat", public_url=None, *, store=None):
-    server = CoatHTTPServer((host, port), Handler)
-    effective_port = server.server_address[1]
-    display_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host
-    origin = public_url or f"http://{display_host}:{effective_port}"
-    server.store = store or Store(data_dir, origin)
-    server.owns_store = store is None
-    public_host = urlsplit(server.store.public_url).netloc.lower()
-    server.allowed_hosts = {public_host, f"127.0.0.1:{effective_port}", f"localhost:{effective_port}", f"{host}:{effective_port}"}
-    return server
+class Server:
+    """A small embeddable Uvicorn host, also used by integration environments."""
+
+    def __init__(
+        self,
+        host,
+        port,
+        data_dir,
+        public_url=None,
+        *,
+        store=None,
+        role="combined",
+        root=None,
+        connections=None,
+        certfile=None,
+        keyfile=None,
+    ):
+        family = socket.AF_INET6 if ":" in host else socket.AF_INET
+        self.socket = socket.socket(family, socket.SOCK_STREAM)
+        self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.socket.bind((host, port))
+        self.socket.listen(128)
+        self.server_address = self.socket.getsockname()
+        display = "127.0.0.1" if host in ("0.0.0.0", "::") else host
+        origin = public_url or f"http://{display}:{self.server_address[1]}"
+        self.store = store or Store(data_dir, origin)
+        self.owns_store = store is None
+        self.allowed_hosts = {
+            urlsplit(origin).netloc.lower(),
+            f"localhost:{self.server_address[1]}",
+            f"127.0.0.1:{self.server_address[1]}",
+            f"{host}:{self.server_address[1]}",
+        }
+        self.app = make_app(
+            self.store,
+            role=role,
+            allowed_hosts=self.allowed_hosts,
+            root=root,
+            connections=connections,
+            bind_loopback=_is_loopback(host),
+        )
+        config = uvicorn.Config(
+            self.app,
+            log_level="warning",
+            access_log=False,
+            proxy_headers=False,
+            lifespan="off",
+            timeout_keep_alive=10,
+            limit_concurrency=100,
+            ssl_certfile=certfile,
+            ssl_keyfile=keyfile,
+        )
+        self.runtime = uvicorn.Server(config)
+
+    def serve_forever(self):
+        self.runtime.run(sockets=[self.socket])
+
+    def shutdown(self):
+        self.runtime.should_exit = True
+
+    def server_close(self):
+        self.socket.close()
+        if self.owns_store:
+            self.store.close()
+
+
+def make_server(host="127.0.0.1", port=8765, data_dir=".coat", public_url=None, **options):
+    return Server(host, port, data_dir, public_url, **options)
 
 
 def serve(host="127.0.0.1", port=8765, data_dir=".coat", public_url=None):
+    # Explicit legacy CLI server, kept for existing automation. New users use coat start.
     server = make_server(host, port, data_dir, public_url)
-    print(f"COAT owner: {server.store.public_url}/#owner={server.store.owner_token}", flush=True)
-    print("Private owner URL — do not share. Guest links are created per task.", flush=True)
+    print(
+        f"COAT owner: http://127.0.0.1:{server.server_address[1]}/#owner={server.store.owner_token}",
+        flush=True,
+    )
     try:
         server.serve_forever()
-    except KeyboardInterrupt:
-        pass
     finally:
         server.server_close()

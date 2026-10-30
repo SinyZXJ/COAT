@@ -1,0 +1,106 @@
+"""Run only with an installed package, in Python isolated mode."""
+
+import json
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+import time
+import uuid
+
+import httpx
+import coat
+from coat.client import Client
+from coat.paths import web_directory
+
+
+def main(folder):
+    assert Path(coat.__file__).is_relative_to(sys.prefix), (
+        "Imported the checkout instead of the installed package."
+    )
+    assert (web_directory() / "app.js").is_file()
+    source = folder / "article.md"
+    source.write_text("A draft\nPrivate notes\n", encoding="utf-8")
+    data = folder / "state"
+    log = (folder / "server.log").open("w", encoding="utf-8")
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "-I",
+            "-m",
+            "coat",
+            "start",
+            str(folder),
+            "--data-dir",
+            str(data),
+            "--port",
+            "0",
+            "--guest-port",
+            "0",
+            "--lan",
+            "--no-browser",
+        ],
+        stdout=log,
+        stderr=log,
+    )
+    try:
+        runtime = data / "runtime.json"
+        for _ in range(100):
+            if process.poll() is not None:
+                raise RuntimeError("Installed server exited; inspect its local log.")
+            if runtime.exists():
+                state = json.loads(runtime.read_text())
+                try:
+                    if httpx.get(state["owner_url"] + "/api/health").status_code == 200:
+                        break
+                except httpx.TransportError:
+                    pass
+            time.sleep(0.1)
+        else:
+            raise RuntimeError("Installed server did not become ready.")
+        with sqlite3.connect(data / "kernel.sqlite3") as db:
+            token = db.execute("SELECT value FROM settings WHERE key='owner_token'").fetchone()[0]
+        with httpx.Client(base_url=state["owner_url"], headers={"Authorization": "Bearer " + token}) as owner:
+            assert owner.get("/app.js").status_code == 200
+
+            def call(route, payload):
+                response = owner.post("/api/v2/owner/" + route, json=payload)
+                response.raise_for_status()
+                return response.json()
+
+            task = call(
+                "sources/tasks",
+                {"path": str(source), "scope": {"start": 0, "end": 7}, "title": "Installed collaboration"},
+            )
+            url = f"http://127.0.0.1:{state['guest_port']}/c/" + task["guest_url"].rsplit("/", 1)[-1]
+            with Client(url) as guest:
+                receipt = guest.submit({"replacement": "A contribution"}, "Blair", key=str(uuid.uuid4()))
+            plan = call(
+                "compositions", {"selections": [{"task_id": task["id"], "submission_id": receipt["id"]}]}
+            )
+            result = call("operations/" + plan["id"] + "/accept", {})
+            assert result["status"] == "applied"
+            assert Path(result["outputs"][0]["path"]).read_text() == "A contribution\nPrivate notes\n"
+            assert source.read_text() == "A draft\nPrivate notes\n"
+            public = httpx.get(
+                f"http://127.0.0.1:{state['guest_port']}/api/v2/owner/tasks",
+                headers={"Authorization": "Bearer " + token},
+            )
+            assert public.status_code == 404
+        print(
+            json.dumps(
+                {"version": coat.__version__, "installed_workflow": "passed", "public_owner_routes": "absent"}
+            )
+        )
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+        log.close()
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]))

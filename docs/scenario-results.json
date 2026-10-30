@@ -1,0 +1,72 @@
+{
+  "date": "2026-10-30",
+  "runs": 120,
+  "profiles": {
+    "normal": {
+      "passed": 30,
+      "runs": 30,
+      "median_seconds": 2.83
+    },
+    "slow": {
+      "passed": 30,
+      "runs": 30,
+      "median_seconds": 5.38
+    },
+    "disconnect": {
+      "passed": 30,
+      "runs": 30,
+      "median_seconds": 8.09
+    },
+    "restart": {
+      "passed": 30,
+      "runs": 30,
+      "median_seconds": 4.27
+    }
+  },
+  "cases": [
+    {
+      "number": 1,
+      "title": "Remote vocal"
+    },
+    {
+      "number": 2,
+      "title": "Ensemble recording"
+    },
+    {
+      "number": 3,
+      "title": "Shared article"
+    },
+    {
+      "number": 4,
+      "title": "Scoped code repair"
+    },
+    {
+      "number": 5,
+      "title": "Localization"
+    },
+    {
+      "number": 6,
+      "title": "Scene graph review"
+    },
+    {
+      "number": 7,
+      "title": "Experiment data review"
+    },
+    {
+      "number": 8,
+      "title": "Subtitle translation"
+    },
+    {
+      "number": 9,
+      "title": "Design review"
+    },
+    {
+      "number": 10,
+      "title": "Human and agent configuration review"
+    }
+  ],
+  "environment": "Docker on one Linux host, isolated browser participants, synthetic fixtures",
+  "native_audition": false,
+  "real_microphone": false,
+  "public_funnel": "pending account enablement"
+}

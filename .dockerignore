@@ -1,0 +1,10 @@
+.git
+.coat
+.venv
+__pycache__
+.pytest_cache
+dist
+build
+*.egg-info
+node_modules
+.ruff_cache

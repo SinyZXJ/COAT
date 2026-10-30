@@ -2,16 +2,33 @@
 
 import math
 
-KEYS = {"type", "properties", "required", "additionalProperties", "items", "enum",
-        "minLength", "maxLength", "minItems", "maxItems", "minimum", "maximum",
-        "title", "description"}
+KEYS = {
+    "type",
+    "properties",
+    "required",
+    "additionalProperties",
+    "items",
+    "enum",
+    "minLength",
+    "maxLength",
+    "minItems",
+    "maxItems",
+    "minimum",
+    "maximum",
+    "title",
+    "description",
+}
 TYPES = {"object", "array", "string", "number", "integer", "boolean", "null"}
 COMMON = {"type", "enum", "title", "description"}
-TYPE_KEYS = {"object": {"properties", "required", "additionalProperties"},
-             "array": {"items", "minItems", "maxItems"},
-             "string": {"minLength", "maxLength"},
-             "number": {"minimum", "maximum"}, "integer": {"minimum", "maximum"},
-             "boolean": set(), "null": set()}
+TYPE_KEYS = {
+    "object": {"properties", "required", "additionalProperties"},
+    "array": {"items", "minItems", "maxItems"},
+    "string": {"minLength", "maxLength"},
+    "number": {"minimum", "maximum"},
+    "integer": {"minimum", "maximum"},
+    "boolean": set(),
+    "null": set(),
+}
 
 
 def _number(value):
@@ -55,7 +72,9 @@ def check_schema(schema, depth=0):
         properties, required = schema.get("properties", {}), schema.get("required", [])
         if not isinstance(properties, dict) or not all(isinstance(k, str) for k in properties):
             raise ValueError("Schema properties must be an object.")
-        if not isinstance(required, list) or not all(isinstance(k, str) and k in properties for k in required):
+        if not isinstance(required, list) or not all(
+            isinstance(k, str) and k in properties for k in required
+        ):
             raise ValueError("Required fields must name declared properties.")
         if type(schema.get("additionalProperties")) is not bool:
             raise ValueError("Object schemas must explicitly set boolean additionalProperties.")
@@ -67,18 +86,26 @@ def check_schema(schema, depth=0):
 
 def validate(schema, value, path="result"):
     kind = schema["type"]
-    valid = {"object": lambda: isinstance(value, dict), "array": lambda: isinstance(value, list),
-             "string": lambda: isinstance(value, str), "boolean": lambda: type(value) is bool,
-             "integer": lambda: type(value) is int or (type(value) is float and math.isfinite(value) and value.is_integer()),
-             "number": lambda: _number(value),
-             "null": lambda: value is None}[kind]()
+    valid = {
+        "object": lambda: isinstance(value, dict),
+        "array": lambda: isinstance(value, list),
+        "string": lambda: isinstance(value, str),
+        "boolean": lambda: type(value) is bool,
+        "integer": lambda: (
+            type(value) is int or (type(value) is float and math.isfinite(value) and value.is_integer())
+        ),
+        "number": lambda: _number(value),
+        "null": lambda: value is None,
+    }[kind]()
     if not valid:
         raise ValueError(f"{path} must be {kind}.")
     if "enum" in schema and not any(_equal(value, option) for option in schema["enum"]):
         raise ValueError(f"{path} is not an allowed value.")
     if kind == "object":
         properties = schema.get("properties", {})
-        if (not schema["additionalProperties"] and set(value) - set(properties)) or set(schema.get("required", [])) - set(value):
+        if (not schema["additionalProperties"] and set(value) - set(properties)) or set(
+            schema.get("required", [])
+        ) - set(value):
             raise ValueError(f"{path} contains unknown fields or lacks required fields.")
         for name, child in value.items():
             if name in properties:

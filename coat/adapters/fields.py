@@ -14,8 +14,15 @@ from pathlib import Path
 import re
 
 from coat.contracts import AdapterError, PreparedChange, PreparedTask, Write
-from .files import (checked_snapshot, copy_path, read_source, require_no_assets,
-                    require_no_options, snapshot, text_value)
+from .files import (
+    checked_snapshot,
+    copy_path,
+    read_source,
+    require_no_assets,
+    require_no_options,
+    snapshot,
+    text_value,
+)
 
 
 MAX_FIELDS = 32
@@ -25,9 +32,13 @@ SCHEMA_KEYS = {"type", "enum", "minimum", "maximum", "minLength", "maxLength"}
 
 
 def _pointer(value) -> list[str]:
-    if (not isinstance(value, str) or not value.startswith("/") or len(value) > 1000
-            or any(ord(char) < 32 for char in value)
-            or re.search(r"~(?![01])", value)):
+    if (
+        not isinstance(value, str)
+        or not value.startswith("/")
+        or len(value) > 1000
+        or any(ord(char) < 32 for char in value)
+        or re.search(r"~(?![01])", value)
+    ):
         raise AdapterError("Use an absolute JSON Pointer to an existing object field.", "invalid_scope")
     text_value(value, "JSON Pointer")
     return [part.replace("~1", "/").replace("~0", "~") for part in value[1:].split("/")]
@@ -45,7 +56,9 @@ def _type(value) -> str:
     if isinstance(value, str):
         text_value(value, "Field value", MAX_STRING_LENGTH)
         return "string"
-    raise AdapterError("Only finite scalar field values are supported; containers cannot be replaced.", "invalid_field")
+    raise AdapterError(
+        "Only finite scalar field values are supported; containers cannot be replaced.", "invalid_field"
+    )
 
 
 def _matches(value, kind: str) -> bool:
@@ -73,7 +86,10 @@ def _schema(given, current) -> dict:
     if given is None:
         given = {}
     if not isinstance(given, dict) or set(given) - SCHEMA_KEYS:
-        raise AdapterError("Field schemas support type, enum, numeric bounds, and string length bounds only.", "invalid_schema")
+        raise AdapterError(
+            "Field schemas support type, enum, numeric bounds, and string length bounds only.",
+            "invalid_schema",
+        )
     result = copy.deepcopy(given)
     kind = result.setdefault("type", current_type)
     if not isinstance(kind, str) or kind not in SCALAR_TYPES:
@@ -84,8 +100,9 @@ def _schema(given, current) -> dict:
     if "minimum" in result and "maximum" in result and result["minimum"] > result["maximum"]:
         raise AdapterError("A field minimum cannot exceed its maximum.", "invalid_schema")
     for key in ("minLength", "maxLength"):
-        if key in result and (kind != "string" or type(result[key]) is not int
-                              or not 0 <= result[key] <= MAX_STRING_LENGTH):
+        if key in result and (
+            kind != "string" or type(result[key]) is not int or not 0 <= result[key] <= MAX_STRING_LENGTH
+        ):
             raise AdapterError("String length limits must be integers from 0 to 100000.", "invalid_schema")
     if kind == "string":
         result.setdefault("maxLength", 4096)
@@ -94,7 +111,9 @@ def _schema(given, current) -> dict:
     if "enum" in result:
         options = result["enum"]
         if not isinstance(options, list) or not 1 <= len(options) <= 100:
-            raise AdapterError("A field enum must contain between 1 and 100 scalar choices.", "invalid_schema")
+            raise AdapterError(
+                "A field enum must contain between 1 and 100 scalar choices.", "invalid_schema"
+            )
         for option in options:
             if not _matches(option, kind):
                 raise AdapterError("Every enum choice must match its declared scalar type.", "invalid_schema")
@@ -128,8 +147,9 @@ def _parse(data: bytes):
         raise AdapterError("The source JSON must contain finite numbers.", "invalid_source")
 
     try:
-        document = json.loads(data.decode("utf-8-sig"), object_pairs_hook=unique_object,
-                              parse_constant=invalid_constant)
+        document = json.loads(
+            data.decode("utf-8-sig"), object_pairs_hook=unique_object, parse_constant=invalid_constant
+        )
         if not isinstance(document, dict):
             raise AdapterError("The source JSON root must be an object.", "invalid_source")
         # json.loads can turn a valid-looking 1e999 into infinity without calling
@@ -147,7 +167,9 @@ def _parent(document, pointer: str):
     current = document
     for part in parts[:-1]:
         if not isinstance(current, dict) or part not in current:
-            raise AdapterError("Invited paths must traverse existing object keys, not arrays.", "invalid_scope")
+            raise AdapterError(
+                "Invited paths must traverse existing object keys, not arrays.", "invalid_scope"
+            )
         current = current[part]
     if not isinstance(current, dict) or parts[-1] not in current:
         raise AdapterError("An invited field does not exist, or traverses an array.", "invalid_scope")
@@ -194,23 +216,37 @@ class FieldsAdapter:
                 raise AdapterError("An unbound field task requires a fields list.", "invalid_config")
             fields = []
             for item in config["fields"]:
-                if (not isinstance(item, dict) or not {"path", "value"} <= set(item)
-                        or set(item) - {"path", "value", "schema", "label"}):
-                    raise AdapterError("Each field requires path and value, with optional schema and label.", "invalid_config")
+                if (
+                    not isinstance(item, dict)
+                    or not {"path", "value"} <= set(item)
+                    or set(item) - {"path", "value", "schema", "label"}
+                ):
+                    raise AdapterError(
+                        "Each field requires path and value, with optional schema and label.",
+                        "invalid_config",
+                    )
                 fields.append(_field(item["path"], item["value"], item.get("schema"), item.get("label")))
             private = None
         else:
             if not isinstance(binding, dict) or set(config) - {"constraints", "labels"}:
-                raise AdapterError("A bound field task accepts constraints and labels keyed by pointer.", "invalid_config")
+                raise AdapterError(
+                    "A bound field task accepts constraints and labels keyed by pointer.", "invalid_config"
+                )
             pointers = binding.get("pointers")
             if not isinstance(pointers, list) or any(not isinstance(p, str) for p in pointers):
                 raise AdapterError("The binding requires a list of invited JSON Pointers.", "invalid_scope")
             if len(set(pointers)) != len(pointers):
                 raise AdapterError("Invited pointers must be unique.", "invalid_scope")
             constraints, labels = config.get("constraints", {}), config.get("labels", {})
-            if (not isinstance(constraints, dict) or not isinstance(labels, dict)
-                    or set(constraints) - set(pointers) or set(labels) - set(pointers)):
-                raise AdapterError("Constraints and labels may refer only to invited pointers.", "invalid_scope")
+            if (
+                not isinstance(constraints, dict)
+                or not isinstance(labels, dict)
+                or set(constraints) - set(pointers)
+                or set(labels) - set(pointers)
+            ):
+                raise AdapterError(
+                    "Constraints and labels may refer only to invited pointers.", "invalid_scope"
+                )
             path, data = read_source(binding.get("path"))
             original = _parse(data)
             fields = []
@@ -223,35 +259,63 @@ class FieldsAdapter:
         pointers = [field["path"] for field in fields]
         if len(set(pointers)) != len(pointers):
             raise AdapterError("Invited pointers must be unique.", "invalid_scope")
-        values_schema = {"type": "object", "properties": {
-            field["path"]: copy.deepcopy(field["schema"]) for field in fields},
-            "required": pointers, "additionalProperties": False}
-        result_schema = {"type": "object", "properties": {"values": values_schema},
-                         "required": ["values"], "additionalProperties": False}
-        return PreparedTask(context={"fields": fields}, result_schema=result_schema,
-                            workspace=self.kind, assets={}, binding=private)
+        values_schema = {
+            "type": "object",
+            "properties": {field["path"]: copy.deepcopy(field["schema"]) for field in fields},
+            "required": pointers,
+            "additionalProperties": False,
+        }
+        result_schema = {
+            "type": "object",
+            "properties": {"values": values_schema},
+            "required": ["values"],
+            "additionalProperties": False,
+        }
+        return PreparedTask(
+            context={"fields": fields},
+            result_schema=result_schema,
+            workspace=self.kind,
+            assets={},
+            binding=private,
+        )
 
     def validate_result(self, context, result, assets) -> None:
         require_no_assets(assets)
-        if not isinstance(result, dict) or set(result) != {"values"} or not isinstance(result["values"], dict):
-            raise AdapterError("Submit exactly one values object containing the invited fields.", "invalid_result")
+        if (
+            not isinstance(result, dict)
+            or set(result) != {"values"}
+            or not isinstance(result["values"], dict)
+        ):
+            raise AdapterError(
+                "Submit exactly one values object containing the invited fields.", "invalid_result"
+            )
         fields = context["fields"]
         if set(result["values"]) != {field["path"] for field in fields}:
-            raise AdapterError("Return every invited field exactly once, without other paths.", "scope_violation")
+            raise AdapterError(
+                "Return every invited field exactly once, without other paths.", "scope_violation"
+            )
         for field in fields:
             _validate_value(result["values"][field["path"]], field["schema"])
 
-    def plan(self, context, binding, result, assets, options, operation_id, export_dir: Path) -> PreparedChange:
+    def plan(
+        self, context, binding, result, assets, options, operation_id, export_dir: Path
+    ) -> PreparedChange:
         require_no_options(options)
         self.validate_result(context, result, assets)
         fields, values = context["fields"], result["values"]
         pointers = [field["path"] for field in fields]
         checks = []
-        changes = [{"path": field["path"], "before": field["value"],
-                    "after": values[field["path"]]} for field in fields]
-        summary = {"kind": self.kind, "changes": changes,
-                   "changed_paths": [change["path"] for change in changes
-                                     if not _equal(change["before"], change["after"])]}
+        changes = [
+            {"path": field["path"], "before": field["value"], "after": values[field["path"]]}
+            for field in fields
+        ]
+        summary = {
+            "kind": self.kind,
+            "changes": changes,
+            "changed_paths": [
+                change["path"] for change in changes if not _equal(change["before"], change["after"])
+            ],
+        }
         if binding is None:
             output = Path(export_dir) / "result.json"
             result_document = {"values": values}
@@ -265,19 +329,45 @@ class FieldsAdapter:
             for field in fields:
                 old_parent, key = _parent(original, field["path"])
                 if not _equal(old_parent[key], field["value"]):
-                    raise AdapterError("The original field values do not match the private snapshot.", "invalid_binding")
+                    raise AdapterError(
+                        "The original field values do not match the private snapshot.", "invalid_binding"
+                    )
                 parent, key = _parent(result_document, field["path"])
                 parent[key] = copy.deepcopy(values[field["path"]])
             actual = _changed_paths(original, result_document)
             if not actual <= set(pointers):
-                raise AdapterError("The proposed result changes content outside the invited fields.", "scope_violation")
+                raise AdapterError(
+                    "The proposed result changes content outside the invited fields.", "scope_violation"
+                )
             output, checks = copy_path(source, operation_id), [check]
             summary["changed_paths"] = sorted(actual)
-            summary["scope"] = {"type": "json_fields", "allowed_paths": pointers,
-                                "other_values_preserved": True, "formatting": "normalized_json"}
-        data = (json.dumps(result_document, ensure_ascii=False, allow_nan=False, indent=2) + "\n").encode("utf-8")
-        return PreparedChange(summary=summary, checks=checks,
-                              writes=[Write(path=output, data=data, media_type="application/json")])
+            summary["scope"] = {
+                "type": "json_fields",
+                "allowed_paths": pointers,
+                "other_values_preserved": True,
+                "formatting": "normalized_json",
+            }
+        data = (json.dumps(result_document, ensure_ascii=False, allow_nan=False, indent=2) + "\n").encode(
+            "utf-8"
+        )
+        return PreparedChange(
+            summary=summary,
+            checks=checks,
+            writes=[Write(path=output, data=data, media_type="application/json")],
+        )
+
+    def compose(self, selections, operation_id, export_dir):
+        from .compose import same_source, unique_changes
+
+        binding = same_source(selections)
+        for item in selections:
+            self.plan(
+                item.context, item.binding, item.result, item.assets, item.options, operation_id, export_dir
+            )
+        values = unique_changes([i.result["values"] for i in selections])
+        context = {"fields": [f for i in selections for f in i.context["fields"]]}
+        merged = dict(binding, pointers=[f["path"] for f in context["fields"]])
+        return self.plan(context, merged, {"values": values}, {}, {}, operation_id, export_dir)
 
 
 Adapter = FieldsAdapter
