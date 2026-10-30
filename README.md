@@ -16,7 +16,14 @@ network simulations from real devices and native application checks.
 
 ## Start
 
-Python 3.11 or newer:
+On Windows, download `coat.exe` from the [alpha release](https://github.com/SinyZXJ/COAT/releases/tag/v0.3.0a1),
+then run it against your project folder in PowerShell:
+
+```powershell
+.\coat.exe start "C:\Projects\Song"
+```
+
+On Linux, macOS or Windows with Python 3.11 or newer:
 
 ```sh
 python -m pip install "git+https://github.com/SinyZXJ/COAT.git"

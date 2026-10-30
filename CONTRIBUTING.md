@@ -23,6 +23,7 @@ npm run format
 python -m ruff check coat scripts scenarios tests
 python -m pytest -q
 npm run test:audio
+npm run test:selection
 python -m build
 python scripts/installed_check.py
 ```

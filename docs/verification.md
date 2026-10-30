@@ -15,13 +15,19 @@ independent users are separate evidence categories.
 | LAN HTTP browser, separate participant container | Complete contribution and file return pass |
 | Multi-chunk recording | Resumed a 1,152,044-byte WAV from offset 1,048,576; returned bytes match SHA-256 |
 | Incomplete browser drafts | Empty numeric field and unlabeled annotation survive reload; completed results submit |
+| Rendered source selection | CRLF and emoji selection creates exactly the intended shared passage |
 | Desktop and 390-pixel browser viewport | Reviewed rendered states; no horizontal overflow in the checked mobile editor |
 | Installed wheel in a clean virtual environment | Real server, browser assets, remote submission, saved review and returned file pass; public owner routes return 404 |
 | SQLite schema v2 → v3 | Backup created; old invitation and accepted receipt retained without reapplication |
 | Code checks | Ruff and Prettier pass |
-| Platform CI and Windows executable | Workflow configured; results are recorded separately from local checks |
+| Ubuntu, macOS and Windows CI, Python 3.11 / 3.13 | All six platform/package checks pass, including clean installed workflows |
+| GitHub CI collaboration run | 40 / 40 scenario/condition pairs pass, followed by LAN, resumed upload and rendered UI checks |
+| Windows standalone executable | Starts the server and completes remote contribution, review and file return in CI |
 | Real Tailscale Funnel | Local service reached; account requires first-time Funnel enablement. Public round trip pending |
 | Native Audition and physical microphone | Not verified on this Linux development host |
+
+Platform and executable evidence: [GitHub Actions run 41017284025](https://github.com/SinyZXJ/COAT/actions/runs/41017284025),
+commit `63243b858629f079c41e906c348b9b0298e464f5`.
 
 The machine-readable aggregate is [scenario-results.json](scenario-results.json).
 Detailed local outputs and screenshots are retained under `.coat/simulation/`;
@@ -68,6 +74,12 @@ The initial run exposed a browser persistence race: an earlier “saved” statu
 could remain visible before the newest edit committed. Saving now snapshots raw
 editor state, queues writes and acknowledges only the latest committed version.
 The complete 120-run matrix passed after the fix.
+
+Cross-platform checks also exposed Windows SQLite-handle cleanup in the test
+harness and line-ending assumptions in a fixture. Both were corrected. Browser
+textarea normalization required a product fix: selection positions now map back
+to the original source code points, preserving CRLF and emoji boundaries. A real
+browser selection and three focused Node checks cover that behavior.
 
 The host task-list response omits full private source snapshots. Binary assets
 use resumable chunks and file-backed staging/publication rather than whole-file
