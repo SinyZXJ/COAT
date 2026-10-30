@@ -107,6 +107,7 @@ route around review. Use the [Python client or CLI](docs/agent-client.md), or th
 python -m pip install -e ".[dev]"
 python -m pytest -q
 node tests/recorder-worklet.test.cjs
+node tests/selection.test.cjs
 python -m build
 python scripts/installed_check.py
 ```

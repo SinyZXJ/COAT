@@ -10,6 +10,7 @@ independent users are separate evidence categories.
 | --- | --- |
 | Kernel, adapters, HTTP, CLI, recovery and migration | 94 Python tests and 97 subtests pass |
 | AudioWorklet clock, capture and PCM behavior | 5 Node tests pass |
+| Browser positions → exact source selection | 3 Node tests pass, covering CRLF, emoji and BOM |
 | Ten complete collaboration scenarios × four conditions × three repetitions | **120 / 120 pass** |
 | LAN HTTP browser, separate participant container | Complete contribution and file return pass |
 | Multi-chunk recording | Resumed a 1,152,044-byte WAV from offset 1,048,576; returned bytes match SHA-256 |
@@ -87,6 +88,7 @@ latency promises or comparisons with other tools.
 python -m pip install -e ".[dev]"
 python -m pytest -q
 node tests/recorder-worklet.test.cjs
+node tests/selection.test.cjs
 python -m build
 python scripts/installed_check.py
 python scripts/simulation_setup.py

@@ -1,3 +1,4 @@
+import { sourceOffset } from './selection.js';
 import { esc, labels, mountEditor, mountReview, renderPlan } from './editors.js';
 import {
   readDraft,
@@ -226,8 +227,8 @@ async function createSource(path) {
     input.value = source.text;
     const select = () => {
       scope = {
-        start: [...input.value.slice(0, input.selectionStart)].length,
-        end: [...input.value.slice(0, input.selectionEnd)].length,
+        start: sourceOffset(source.text, input.selectionStart),
+        end: sourceOffset(source.text, input.selectionEnd),
       };
       status.textContent = scope.end - scope.start + ' characters selected';
     };

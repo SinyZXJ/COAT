@@ -1,18 +1,28 @@
 """Rendered owner/guest checks in the isolated host, including incomplete drafts."""
 
+from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
 import uuid
+import time
 
 import httpx
 from playwright.sync_api import sync_playwright
 
 
 def main():
+    for _ in range(100):
+        try:
+            httpx.get("http://127.0.0.1:8765/api/health", trust_env=False).raise_for_status()
+            break
+        except httpx.TransportError:
+            time.sleep(0.1)
+    else:
+        raise RuntimeError("Owner did not become ready for browser checks.")
     folder = Path("/work/probes")
     folder.mkdir(exist_ok=True)
-    with sqlite3.connect("/work/state/kernel.sqlite3") as db:
+    with closing(sqlite3.connect("/work/state/kernel.sqlite3")) as db:
         token = db.execute("SELECT value FROM settings WHERE key='owner_token'").fetchone()[0]
     with httpx.Client(
         base_url="http://127.0.0.1:8765/api/v2/owner/",
@@ -79,7 +89,7 @@ def main():
             task_button = page.locator('[data-task="' + image["id"] + '"]')
             task_button.click()
             page.locator("#detail img").first.wait_for()
-            page.wait_for_function("document.querySelector('#detail img').naturalWidth > 0")
+            page.wait_for_function("() => document.querySelector('#detail img').naturalWidth > 0")
             page.screenshot(path=str(folder / "owner-review.png"), full_page=True)
             page.get_by_role("checkbox", name="Maya", exact=True).check()
             page.get_by_role("button", name="Preview selected", exact=True).click()
@@ -87,6 +97,20 @@ def main():
             page.get_by_role("heading", name="Returned to your work", exact=True).wait_for()
             assert task_button.inner_text().replace("\n", " ") == "A shared design Image"
             page.screenshot(path=str(folder / "owner-returned.png"), full_page=True)
+            assert not errors, errors
+            text_source = folder / ("passage-" + uuid.uuid4().hex + ".md")
+            text_source.write_bytes("PRIVATE\r\nA🌱B\r\nEND".encode())
+            page.goto("http://127.0.0.1:8765/#source=" + str(text_source), wait_until="networkidle")
+            page.reload(wait_until="networkidle")
+            selection = page.get_by_role("textbox", name="Select the passage to share", exact=True)
+            selection.evaluate(
+                "e => {e.focus(); e.setSelectionRange(8, 12); e.dispatchEvent(new Event('select'));}"
+            )
+            page.get_by_label("Invitation title", exact=True).fill("Exact CRLF selection")
+            page.get_by_role("button", name="Create invitation", exact=True).click()
+            page.get_by_role("heading", name="Exact CRLF selection", exact=True).wait_for()
+            selected = owner.get("tasks").json()["tasks"][0]
+            assert selected["context"]["text"] == "A🌱B"
             assert not errors, errors
             browser.close()
     report = {
@@ -96,6 +120,7 @@ def main():
         "owner_visual_review": "passed",
         "accepted_sidebar_count": "updated",
         "browser_errors": errors,
+        "crlf_emoji_selection": "exact",
     }
     (folder / "ui-report.json").write_text(json.dumps(report, indent=2))
     print(json.dumps(report))

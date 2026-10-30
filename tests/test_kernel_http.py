@@ -159,7 +159,7 @@ class KernelHTTPTests(unittest.TestCase):
 
     def test_bound_context_and_other_contributors_results_stay_private(self):
         source = self.folder / "private-project.md"
-        source.write_text("SECRET-LEFT\nShared words\nSECRET-RIGHT", encoding="utf-8")
+        source.write_bytes(b"SECRET-LEFT\nShared words\nSECRET-RIGHT")
         task = self.server.store.create_task(
             {
                 "kind": "text.replace",

@@ -1,5 +1,6 @@
 """Behavioral checks for invitations, composition, interrupted transfer and migration."""
 
+from contextlib import closing
 import hashlib
 import json
 from pathlib import Path
@@ -258,7 +259,7 @@ class CollaborationTests(unittest.TestCase):
         preview = self.store.preview(task["id"], sub["id"])
         self.store.review(task["id"], sub["id"], {"decision": "accepted", "preview_id": preview["id"]})
         self.store.close()
-        with sqlite3.connect(self.root / "state/kernel.sqlite3") as db:
+        with closing(sqlite3.connect(self.root / "state/kernel.sqlite3")) as db, db:
             db.execute("DROP TABLE operation_members")
             db.execute("DROP TABLE uploads")
             db.execute("DROP TABLE invitations")
@@ -273,7 +274,7 @@ class CollaborationTests(unittest.TestCase):
         self.assertEqual(self.store.collaboration.resume(), [])
         backup = self.root / "state/kernel-v2-backup.sqlite3"
         self.assertTrue(backup.is_file())
-        with sqlite3.connect(backup) as db:
+        with closing(sqlite3.connect(backup)) as db:
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
 
 

@@ -1,12 +1,13 @@
 """The owner acts through its local HTTP interface, inside its own container."""
 
+from contextlib import closing
 import json
 import sqlite3
 import sys
 import httpx
 
 body = json.load(sys.stdin)
-with sqlite3.connect("/work/state/kernel.sqlite3") as db:
+with closing(sqlite3.connect("/work/state/kernel.sqlite3")) as db:
     token = db.execute("SELECT value FROM settings WHERE key='owner_token'").fetchone()[0]
 with httpx.Client(
     base_url="http://127.0.0.1:8765",

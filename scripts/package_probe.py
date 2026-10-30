@@ -1,5 +1,6 @@
 """Run only with an installed package, in Python isolated mode."""
 
+from contextlib import closing
 import argparse
 import json
 from pathlib import Path
@@ -60,7 +61,7 @@ def main(folder, executable=None):
             time.sleep(0.1)
         else:
             raise RuntimeError("Installed server did not become ready.")
-        with sqlite3.connect(data / "kernel.sqlite3") as db:
+        with closing(sqlite3.connect(data / "kernel.sqlite3")) as db:
             token = db.execute("SELECT value FROM settings WHERE key='owner_token'").fetchone()[0]
         with httpx.Client(base_url=state["owner_url"], headers={"Authorization": "Bearer " + token}) as owner:
             assert owner.get("/app.js").status_code == 200
