@@ -3,6 +3,10 @@
 import base64
 import json
 import math
+import ipaddress
+import shutil
+import socket
+from urllib.parse import urlsplit
 from pathlib import Path
 import ssl
 import struct
@@ -28,6 +32,20 @@ def make_audio(path, frequency):
 
 
 def main(spec):
+    transport = {}
+    if spec.get("public"):
+        origin = urlsplit(spec["url"])
+        assert origin.scheme == "https"
+        assert not Path("/tls/ca.crt").exists()
+        assert shutil.which("tailscale") is None
+        addresses = {r[4][0] for r in socket.getaddrinfo(origin.hostname, origin.port or 443)}
+        assert addresses and all(ipaddress.ip_address(a).is_global for a in addresses)
+        with httpx.Client(base_url=f"{origin.scheme}://{origin.netloc}", trust_env=False) as public:
+            assert public.get("/api/v2/owner/tasks").status_code == 404
+            shared = public.get("/api/v2/guest/" + origin.path.rsplit("/", 1)[-1])
+            shared.raise_for_status()
+            assert "PRIVATE_SENTINEL" not in shared.text
+        transport = {"public_dns_addresses": True, "tailscale_client": False, "owner_routes": 404}
     if spec.get("agent"):
         with Client(
             spec["url"],
@@ -84,7 +102,11 @@ def main(spec):
         context = browser.new_context(permissions=["microphone"], viewport={"width": 1100, "height": 850})
         page = context.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(spec["url"], wait_until="networkidle", timeout=60000)
+        response = page.goto(spec["url"], wait_until="networkidle", timeout=60000)
+        if spec.get("public"):
+            assert page.evaluate("window.isSecureContext")
+            security = response.security_details()
+            transport.update(secure_context=True, tls=security["protocol"], issuer=security["issuer"])
         page.locator("#name").wait_for(timeout=30000)
         kind = spec["kind"]
         result = spec.get("result", {})
@@ -115,7 +137,24 @@ def main(spec):
         # Reload exercises IndexedDB restoration before every contribution.
         page.get_by_text("Saved on this device", exact=True).wait_for(timeout=15000)
         page.reload(wait_until="networkidle")
+        lost_response = []
+        if spec.get("retry_after_commit"):
+
+            def lose_once(route):
+                response = route.fetch()
+                if not lost_response and response.ok:
+                    lost_response.append(True)
+                    route.abort("connectionreset")
+                else:
+                    route.fulfill(response=response)
+
+            page.route("**/submissions", lose_once)
+        if spec.get("offline_submit"):
+            context.set_offline(True)
         page.get_by_role("button", name="Send contribution", exact=True).click()
+        if spec.get("offline_submit"):
+            page.get_by_text("Saved here · waiting for connection", exact=True).wait_for()
+            context.set_offline(False)
         try:
             page.get_by_role("button", name="New contribution", exact=True).wait_for(timeout=90000)
         except Exception as exc:
@@ -131,6 +170,9 @@ def main(spec):
                     "screenshot": base64.b64encode(screenshot).decode(),
                     "url_path": "invitation",
                     "restored": True,
+                    "offline_queue": bool(spec.get("offline_submit")),
+                    "lost_submission_response": bool(lost_response),
+                    "transport": transport,
                 }
             )
         )

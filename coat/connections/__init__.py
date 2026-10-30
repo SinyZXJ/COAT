@@ -120,10 +120,22 @@ class Connections:
                     )
                 elif "Available on the internet" in line:
                     self.state = ConnectionState("remote", "ready", public)
+                elif "sudo tailscale set --operator=" in line:
+                    self.state = ConnectionState(
+                        "remote",
+                        "setup_required",
+                        None,
+                        'Tailscale needs local permission. Run sudo tailscale set --operator="$USER" '
+                        "in a terminal, then reconnect.",
+                    )
                 elif "error" in line.lower() or "denied" in line.lower():
                     self.state = ConnectionState("remote", "failed", None, line.strip()[:500])
         with self._lock:
-            if generation == self._generation and self.state.status not in ("setup_required", "stopped"):
+            if generation == self._generation and self.state.status not in (
+                "setup_required",
+                "failed",
+                "stopped",
+            ):
                 self.state = ConnectionState(
                     "remote", "disconnected", None, "The shared connection stopped. Reconnect when ready."
                 )

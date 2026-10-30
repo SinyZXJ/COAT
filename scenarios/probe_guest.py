@@ -14,7 +14,7 @@ path = Path("/tmp/long-take.wav")
 with wave.open(str(path), "wb") as wav:
     wav.setparams((1, 2, 48000, 0, "NONE", "not compressed"))
     wav.writeframes(b"\x00\x10" * (48000 * 12))
-context = ssl.create_default_context(cafile="/tls/ca.crt")
+context = ssl.create_default_context(cafile="/tls/ca.crt") if Path("/tls/ca.crt").is_file() else True
 ident = str(uuid.uuid4())
 sha = hashlib.sha256(path.read_bytes()).hexdigest()
 with Client(spec["url"], verify=context) as first:

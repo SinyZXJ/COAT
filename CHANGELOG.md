@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0a2
+
+- Preserve Tailscale startup failures after process exit and explain Linux operator setup.
+- Verify real Funnel HTTPS with public DNS, ordinary certificate validation and browser participants without Tailscale.
+- Exercise offline browser queues, lost submission responses, 12-second recording and resumed binary upload through the public entry.
+- Add a reproducible public-network check alongside the isolated scenario matrix.
+
 ## 0.3.0a1
 
 - Separate localhost owner and guest applications, with Tailscale Funnel and LAN entry.
