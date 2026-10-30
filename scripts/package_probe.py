@@ -1,5 +1,6 @@
 """Run only with an installed package, in Python isolated mode."""
 
+import argparse
 import json
 from pathlib import Path
 import sqlite3
@@ -14,21 +15,22 @@ from coat.client import Client
 from coat.paths import web_directory
 
 
-def main(folder):
-    assert Path(coat.__file__).is_relative_to(sys.prefix), (
-        "Imported the checkout instead of the installed package."
-    )
+def main(folder, executable=None):
+    folder = folder.resolve()
+    folder.mkdir(parents=True, exist_ok=True)
+    if executable is None:
+        assert Path(coat.__file__).is_relative_to(sys.prefix), (
+            "Imported the checkout instead of the installed package."
+        )
     assert (web_directory() / "app.js").is_file()
     source = folder / "article.md"
     source.write_text("A draft\nPrivate notes\n", encoding="utf-8")
     data = folder / "state"
     log = (folder / "server.log").open("w", encoding="utf-8")
+    launcher = [str(executable.resolve())] if executable else [sys.executable, "-I", "-m", "coat"]
     process = subprocess.Popen(
-        [
-            sys.executable,
-            "-I",
-            "-m",
-            "coat",
+        launcher
+        + [
             "start",
             str(folder),
             "--data-dir",
@@ -103,4 +105,8 @@ def main(folder):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--executable", type=Path)
+    args = parser.parse_args()
+    main(args.folder, args.executable)
