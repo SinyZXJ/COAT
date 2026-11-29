@@ -31,6 +31,42 @@ let tasks = [],
   savedPlan = null,
   refreshTimer;
 const $ = (s, r = app) => r.querySelector(s);
+const workflows = [
+  { action: 'Record a take', format: 'Adobe Audition · .sesx', extensions: ['sesx'] },
+  { action: 'Review fields', format: 'Scene graph or other JSON', extensions: ['json'] },
+  {
+    action: 'Revise text or code',
+    format: 'UTF-8 text',
+    extensions: [
+      'txt',
+      'md',
+      'markdown',
+      'rst',
+      'tex',
+      'py',
+      'js',
+      'ts',
+      'tsx',
+      'jsx',
+      'rs',
+      'c',
+      'h',
+      'cpp',
+      'go',
+      'java',
+      'rb',
+      'sh',
+      'yaml',
+      'yml',
+      'toml',
+      'html',
+      'css',
+    ],
+  },
+  { action: 'Review table cells', format: 'CSV', extensions: ['csv'] },
+  { action: 'Translate subtitles', format: 'SRT or WebVTT', extensions: ['srt', 'vtt'] },
+  { action: 'Annotate an image', format: 'PNG or JPEG', extensions: ['png', 'jpg', 'jpeg'] },
+];
 function cleanup() {
   for (const dispose of disposers.splice(0)) dispose?.();
 }
@@ -180,25 +216,36 @@ async function connectDialog() {
   };
 }
 
-async function chooseFile(choose) {
+async function chooseFile(choose, { action = 'Open a file', format, extensions } = {}) {
   const dialog = document.createElement('dialog');
   dialog.className = 'file-dialog';
-  dialog.innerHTML = `<form method="dialog" class="dialog-head"><h2>Open a file</h2><button aria-label="Close">×</button></form><div data-files></div>`;
+  dialog.innerHTML = `<form method="dialog" class="dialog-head"><h2>${esc(action)}</h2><button aria-label="Close">×</button></form><div data-files></div>`;
   document.body.append(dialog);
   dialog.showModal();
   const root = dialog.querySelector('[data-files]');
   async function browse(path) {
     try {
       const data = await host('sources' + (path ? '?path=' + encodeURIComponent(path) : ''));
-      root.innerHTML = `<div class="file-path">${data.parent ? '<button data-up aria-label="Parent folder">↑</button>' : ''}<span>${esc(data.path)}</span></div><div class="files">${data.entries.map((e, i) => `<button data-file="${i}"><span>${e.directory ? '▸' : '·'}</span>${esc(e.name)}</button>`).join('')}</div>`;
+      if (!dialog.open) return;
+      const entries = extensions
+        ? data.entries.filter(
+            (entry) =>
+              entry.directory || extensions.some((ext) => entry.name.toLowerCase().endsWith('.' + ext)),
+          )
+        : data.entries;
+      root.innerHTML = `<div class="file-path">${data.parent ? '<button data-up aria-label="Parent folder">↑</button>' : ''}<span>${esc(data.path)}</span></div><div class="files">${entries.map((e, i) => `<button data-file="${i}"><span aria-hidden="true">${e.directory ? '▸' : '·'}</span>${esc(e.name)}</button>`).join('')}</div>${entries.some((e) => !e.directory) ? '' : `<p class="muted">${format ? `No matching files in this folder. Choose ${esc(format)}.` : 'No files in this folder.'}</p>`}`;
       root.querySelector('[data-up]')?.addEventListener('click', () => browse(data.parent));
       root.querySelectorAll('[data-file]').forEach(
         (button) =>
           (button.onclick = async () => {
-            const entry = data.entries[Number(button.dataset.file)];
+            const entry = entries[Number(button.dataset.file)];
             if (entry.directory) return browse(entry.path);
             dialog.close();
-            await choose(entry.path);
+            try {
+              await choose(entry.path);
+            } catch (e) {
+              error(e.message);
+            }
           }),
       );
     } catch (e) {
@@ -210,11 +257,11 @@ async function chooseFile(choose) {
 }
 
 async function createSource(path) {
+  const source = await host('sources/inspect', { method: 'POST', body: { path } });
   cleanup();
   view = 'create';
   savedPlan = null;
   selected.clear();
-  const source = await host('sources/inspect', { method: 'POST', body: { path } });
   let scope = {},
     guidePath = '';
   app.innerHTML = `<section class="page-head"><div><button class="back" id="back">← Workspace</button><h1>${esc(source.name)}</h1></div></section><section class="panel source-form"><div id="source-select"></div><label class="field"><span>Invitation title</span><input id="title" value="${esc(source.name)}"></label><label class="field"><span>What would you like help with?</span><textarea id="instructions" rows="2"></textarea></label><div class="actions"><button class="primary" id="create">Create invitation</button><span id="scope-status" role="status"></span></div></section>`;
@@ -285,10 +332,13 @@ async function createSource(path) {
   } else if (source.kind === 'audio.record') {
     root.innerHTML = `<div class="audio-source"><label class="field"><span>Reference WAV</span><div class="inline"><input id="guide-path" readonly><button data-guide>Choose…</button></div></label><div class="form-row"><label class="field"><span>Start · seconds</span><input id="start" type="number" min="0" value="0" step="0.001"></label><label class="field"><span>BPM</span><input id="bpm" type="number" value="120" min="20" max="300"></label><label class="field"><span>Bars</span><input id="bars" type="number" value="4" min="1"></label><label class="field"><span>Beats / bar</span><input id="beats" type="number" value="4" min="1" max="12"></label></div><p class="muted">The reference WAV must match the selected musical length and the session’s ${source.session.sample_rate} Hz sample rate.</p></div>`;
     $('[data-guide]', root).onclick = () =>
-      chooseFile((p) => {
-        guidePath = p;
-        $('#guide-path').value = p;
-      });
+      chooseFile(
+        (p) => {
+          guidePath = p;
+          $('#guide-path').value = p.split(/[\\/]/).pop();
+        },
+        { action: 'Choose a reference WAV', format: 'a PCM WAV file', extensions: ['wav'] },
+      );
   }
   run($('#create'), async () => {
     let config = {};
@@ -331,10 +381,24 @@ async function loadOwner() {
   if (!tasks.some((t) => t.id === current)) current = tasks[0]?.id;
   renderOwner();
 }
-function renderOwner() {
+function renderStart() {
   cleanup();
-  app.innerHTML = `<section class="page-head"><h1>Your work</h1><button class="primary" id="open-file">Open file</button></section><div class="workspace"><nav class="task-list" aria-label="Invitations">${tasks.map((t) => `<button data-task="${t.id}" class="${t.id === current ? 'selected' : ''}"><strong>${esc(t.title)}</strong><span>${esc(labels[t.kind] || t.kind)}${t.submissions.some((s) => s.status === 'pending') ? ' · ' + t.submissions.filter((s) => s.status === 'pending').length + ' to review' : ''}</span></button>`).join('')}</nav><section class="panel" id="detail"></section></div>`;
+  view = tasks.length ? 'start' : 'tasks';
+  app.innerHTML = `<section class="page-head"><div>${tasks.length ? '<button class="back" id="back-to-invitations">← Invitations</button>' : ''}<h1>New invitation</h1></div><button class="primary" id="open-file">Open file</button></section><div class="workflows" role="group" aria-label="Choose a workflow">${workflows.map(({ action, format }, i) => `<button class="workflow" data-workflow="${i}"><strong>${esc(action)}</strong><span>${esc(format)}</span></button>`).join('')}</div>`;
   $('#open-file').onclick = () => chooseFile(createSource);
+  $('#back-to-invitations')?.addEventListener('click', loadOwner);
+  app.querySelectorAll('[data-workflow]').forEach((button) => {
+    button.onclick = () => chooseFile(createSource, workflows[Number(button.dataset.workflow)]);
+  });
+}
+
+function renderOwner() {
+  if (!tasks.length) return renderStart();
+  cleanup();
+  view = 'tasks';
+  if (!tasks.some((t) => t.id === current)) current = tasks[0].id;
+  app.innerHTML = `<section class="page-head"><h1>Your work</h1><button class="primary" id="new-invitation">New invitation</button></section><div class="workspace"><nav class="task-list" aria-label="Invitations">${tasks.map((t) => `<button data-task="${t.id}" class="${t.id === current ? 'selected' : ''}"><strong>${esc(t.title)}</strong><span>${esc(labels[t.kind] || t.kind)}${t.submissions.some((s) => s.status === 'pending') ? ' · ' + t.submissions.filter((s) => s.status === 'pending').length + ' to review' : ''}</span></button>`).join('')}</nav><section class="panel" id="detail"></section></div>`;
+  $('#new-invitation').onclick = renderStart;
   app.querySelectorAll('[data-task]').forEach(
     (e) =>
       (e.onclick = () => {
@@ -344,11 +408,6 @@ function renderOwner() {
         renderOwner();
       }),
   );
-  if (!current) {
-    $('#detail').innerHTML =
-      '<div class="empty"><h2>Invite someone into your work.</h2><p>Open a file and choose the part you want help with.</p></div>';
-    return;
-  }
   renderTask();
 }
 function renderTask() {
