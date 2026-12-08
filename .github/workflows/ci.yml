@@ -1,5 +1,9 @@
 name: Verify COAT
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:
 env:
   PYTHONUTF8: "1"
 permissions:
@@ -52,9 +56,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: coat-windows
-          path: |
-            dist/coat.exe
-            dist/COAT-Windows-first-use.zip
+          path: dist/COAT-Windows-first-use.zip
   collaboration:
     runs-on: ubuntu-latest
     steps:

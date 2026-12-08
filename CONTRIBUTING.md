@@ -37,7 +37,7 @@ CI uploads only the sanitized report and screenshots, never database or key file
 ## Adapters
 
 The [standalone brief extension](examples/brief-extension) shows how to package
-a task that shares only a brief’s title. Follow the [runnable example](README.md#examples)
+a task that shares only a brief’s title. Follow the [runnable example](README.md#build-your-own-workflow)
 to install it in the host environment and return a reviewed project brief.
 
 To build your own distribution, declare a factory in the `coat.adapters`

@@ -35,7 +35,7 @@ python -m pip install .
 coat start "path/to/your/project"
 ```
 
-在 Windows 上也可以解压 Windows 包，把项目文件夹拖到 `coat.exe` 上。Windows CI 构建会把 `COAT-Windows-first-use.zip` 放在名为 `coat-windows` 的构建产物中，也可以从本地源码生成。[Windows 打包说明](docs/verification.md#first-use-browser-regression)
+Windows 用户要打开视频中的 Raincoat 界面，请选择 **v1.0.0rc1** 预发布版的 `COAT-Windows-first-use.zip`。完整解压后，把项目文件夹拖到 `coat.exe` 上。旧版 v0.3.0a2 使用此前的界面。RC 上线前也可以从当前源码生成同名 ZIP。[RC 发布与下载](https://github.com/SinyZXJ/COAT/releases/tag/v1.0.0rc1) · [本地打包说明](docs/verification.md#first-use-browser-regression)
 
 <details>
 <summary>通过 SSH 在服务器上运行</summary>
@@ -198,7 +198,7 @@ COAT 面向有边界的协作，不用于复制整个项目。当前限制包括
 
 ## 许可证
 
-代码采用 [Apache License 2.0](LICENSE)。COAT 名称和 logo 不在该许可范围内；logo 与吉祥物插画 © jingjing，保留所有权利。详见 [NOTICE](NOTICE)。
+COAT 代码采用 Apache License 2.0。COAT 名称和标志属于商标，标志与吉祥物插画 © jingjing，保留所有权利。Raincoat 使用的三款字体采用 SIL Open Font License 1.1。[代码许可证](LICENSE) · [署名与旧版许可](NOTICE) · [字体许可证](FONT-LICENSES.txt)
 
 <div align="center">
 

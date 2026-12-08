@@ -22,8 +22,8 @@ font substitution and observed output.
 
 Publish the supported versions and the evidence for each. Distinguish automated
 checks from native-application results and assisted human use. Start with the
-[framework overview](../README.md#how-the-framework-works) for the collaboration
-model and the [examples](../README.md#examples) for runnable workflows.
+[framework overview](../README.md#how-it-works) for the collaboration
+model and the [extension example](../README.md#build-your-own-workflow) for a runnable workflow.
 
 The [workflow needs study](research/collaboration-needs.zh-CN.md) covers subtitle
 proofreading and voice production. The [format expansion study](research/format-expansion.zh-CN.md)

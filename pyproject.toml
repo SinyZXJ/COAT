@@ -9,7 +9,7 @@ description = "Invite someone into a small part of your work, and bring their co
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
-license-files = ["LICENSE", "NOTICE"]
+license-files = ["LICENSE", "NOTICE", "FONT-LICENSES.txt"]
 authors = [{name = "Xingjian Zhang"}]
 dependencies = ["starlette>=0.47,<1", "uvicorn>=0.35,<1", "httpx>=0.28,<1", "Pillow>=10,<13", "lxml>=5,<7", "python-pptx>=1,<2", "pypdf>=5,<8"]
 

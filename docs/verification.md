@@ -41,10 +41,10 @@ Use `--screenshots PATH` for the desktop and 390-pixel browser states.
 The [roadmap](roadmap.md) lists the current release criteria.
 
 On Windows, run `python scripts/windows_trial.py` from a checkout with the
-development dependencies installed. It builds a standalone launcher and uses
-it to accept a contribution and return a new file. It compares the served
-browser assets with the checkout before packaging the executable, Chinese
-quick start and sample subtitles in `dist/COAT-Windows-first-use.zip`.
+development dependencies installed. It creates `dist/COAT-Windows-first-use.zip`,
+extracts the ZIP into a fresh directory and checks the packaged launcher's version.
+It checks that the running launcher serves the Raincoat page, stylesheet and
+three bundled fonts, then accepts a contribution and verifies the returned file.
 
 ## Assisted cross-network subtitle trial, 2026-11-29
 

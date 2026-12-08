@@ -42,7 +42,6 @@ def main():
             "-m",
             "pip",
             "wheel",
-            "--no-build-isolation",
             "--no-deps",
             "-w",
             str(folder),

@@ -35,7 +35,7 @@ python -m pip install .
 coat start "path/to/your/project"
 ```
 
-On Windows you can also extract the bundle and drop your project folder onto `coat.exe`. The Windows CI workflow packages `COAT-Windows-first-use.zip` in the `coat-windows` artifact, and you can build it from the checkout. [Bundle build instructions](docs/verification.md#first-use-browser-regression)
+For the Raincoat interface on Windows, use `COAT-Windows-first-use.zip` from the **v1.0.0rc1** prerelease. Extract the entire ZIP and drop your project folder onto `coat.exe`. The older v0.3.0a2 build has the previous interface. Until the RC is published, you can build the ZIP from this checkout. [RC release and downloads](https://github.com/SinyZXJ/COAT/releases/tag/v1.0.0rc1) · [Local build instructions](docs/verification.md#first-use-browser-regression)
 
 <details>
 <summary>Run the host on a server over SSH</summary>
@@ -198,7 +198,7 @@ COAT is built for bounded contributions, not for replicating a whole project. Cu
 
 ## License
 
-The code is licensed under the [Apache License 2.0](LICENSE). The COAT name and logo are not covered by that license; the logo and mascot artwork are © jingjing, all rights reserved. See [NOTICE](NOTICE).
+COAT code is licensed under Apache License 2.0. The COAT name and logo are trademarks. The logo and mascot artwork are © jingjing, all rights reserved. The three Raincoat fonts use the SIL Open Font License 1.1. [License](LICENSE) · [Attribution and earlier releases](NOTICE) · [Font licenses](FONT-LICENSES.txt)
 
 <div align="center">
 

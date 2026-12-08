@@ -64,17 +64,26 @@ def main(folder, executable=None):
         with closing(sqlite3.connect(data / "kernel.sqlite3")) as db:
             token = db.execute("SELECT value FROM settings WHERE key='owner_token'").fetchone()[0]
         with httpx.Client(base_url=state["owner_url"], headers={"Authorization": "Bearer " + token}) as owner:
+            web = web_directory()
+            page = owner.get("/")
+            page.raise_for_status()
+            assert page.content == (web / "index.html").read_bytes()
+            assert page.text.index('href="/styles.css"') < page.text.index('href="/raincoat.css"')
             for asset in (
                 "app.js",
                 "styles.css",
+                "raincoat.css",
                 "storage.js",
                 "audio-workspace.js",
                 "editors.js",
                 "coat-mascot.png",
+                "patrick-hand.woff2",
+                "nunito.woff2",
+                "jetbrains-mono.woff2",
             ):
                 response = owner.get("/" + asset)
                 response.raise_for_status()
-                assert response.content == (web_directory() / asset).read_bytes(), asset
+                assert response.content == (web / asset).read_bytes(), asset
 
             def call(route, payload):
                 response = owner.post("/api/v2/owner/" + route, json=payload)
