@@ -1,0 +1,13 @@
+COAT · 第一次字幕协作（Windows 测试包）
+
+两个人一起完成一条字幕翻译。发起人需要 Windows 电脑，协作者用手机或电脑的浏览器即可。
+
+1. 发起人解压整个 ZIP，把里面的 example 文件夹拖到 coat.exe 上。浏览器会打开发起人的工作区。请保持 COAT 的终端窗口开着，直到拿回结果。
+
+2. 选 Translate subtitles，打开 first-invitation.srt，勾选第一条字幕。在 What would you like help with? 中写明要翻成什么语言，点 Create invitation。
+
+3. 点邀请旁的 Connect to share。两个人在不同网络时，发起人需要先安装并登录 Tailscale（https://tailscale.com/download），选择 Remote 并点 Connect。如果提示启用 Funnel，请按页面给的链接完成设置，再连接。两人在同一局域网做字幕任务时，也可以选 Local network。点 Copy invitation link，把复制的邀请发给协作者。发起人地址栏里的链接只供自己使用。
+
+4. 协作者在自己的浏览器打开邀请，在英文原文下方的“译文”（Your translation）框输入翻译，再填姓名，点“发送译文”（Send translation）。看到 Received by the owner 才表示对方已经收到。Draft saved 表示只存在当前设备；Queued 表示正在等回执，恢复网络后会重试。
+
+5. 发起人在 Your work 勾选对方的贡献，点 Preview selected 检查译文，再点 Accept and return。点 Open result 查看生成的字幕。若系统没有关联字幕编辑器，可以用自己的编辑器打开结果页列出的文件。检查第一条已翻译，第二条和两条时间码都和原稿一致。原稿和新文件都在 example 文件夹里。

@@ -14,6 +14,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
@@ -26,6 +28,10 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run format:check
       - run: python -m pytest -q
+      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
+        run: |
+          python -m pip install -e ".[scenarios]"
+          python -m scenarios.format_trial
       - run: node tests/recorder-worklet.test.cjs
       - run: node tests/selection.test.cjs
       - run: python -m build
@@ -42,13 +48,13 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -e .[dev]
-      - run: pyinstaller --noconfirm --onefile --paths . --specpath build --name coat --collect-all coat --collect-all uvicorn scripts/launcher.py
-      - run: dist/coat.exe --version
-      - run: python scripts/package_probe.py .coat/executable-check --executable dist/coat.exe
+      - run: python scripts/windows_trial.py
       - uses: actions/upload-artifact@v4
         with:
           name: coat-windows
-          path: dist/coat.exe
+          path: |
+            dist/coat.exe
+            dist/COAT-Windows-first-use.zip
   collaboration:
     runs-on: ubuntu-latest
     steps:
@@ -65,6 +71,7 @@ jobs:
       - run: python -m scenarios.run --repetitions 1
       - run: python -m scenarios.probes
       - run: docker compose -p coat-evaluation -f scenarios/compose.yaml exec -T -u 0 owner python -m scenarios.ui
+      - run: docker compose -p coat-evaluation -f scenarios/compose.yaml exec -T -u 0 owner python -m scenarios.first_use
       - if: always()
         uses: actions/upload-artifact@v4
         with:

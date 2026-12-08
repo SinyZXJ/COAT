@@ -1,10 +1,88 @@
-# Verification — 2026-10-30
+# Verification
+
+The [20-format trial (中文)](research/format-trial.zh-CN.md) records the first
+set of samples, including Excel recalculation and compilation of a returned TeX
+document. The [six later file returns (中文)](research/file-returns.zh-CN.md)
+cover PPTX, PDF, DOCX, IDML, JPEG and PNG.
+
+## Release candidate checks
+
+The Windows wheel for `1.0.0rc1` (SHA-256
+`afb8a5bf7202be1e3cff5ae90a5ff3ac715b5652017b2d0816080b9f0ab22a98`)
+passed the [fresh-environment install and upgrade check](../scripts/installed_check.py).
+An open invitation and an accepted output survived the upgrade from `0.3.0a2`.
+The probe also confirmed a deduplicated retry, recovery of an interrupted
+publication, a changed-source conflict and the original file checksum.
+
+On Windows, mpv `v0.41.0-dev-g41f6a6450` rendered the returned SRT and
+WebVTT with the new first cue at 1.0 s, a clear frame at 2.5 s and the original
+second cue at 3.5 s. The [player check](../scenarios/verify_player.py) compared
+the rendered frames with the expected output.
+
+## First-use browser regression
+
+On 2026-11-29 both browser workflows passed on Windows with installed Chrome.
+The Windows trial launcher also served the checked browser assets and returned
+a reviewed file from a fresh temporary project. The Windows trial ZIP with
+the separate subtitle translation field has SHA-256
+`7acdc51c23758eb67f14bfa2b98280d128ad407e03d81f99db3e200beb1db8dd`.
+This run used the development machine.
+
+Run `python -m scenarios.first_use` with Playwright Chromium installed, or add
+`--channel chrome` to use installed Chrome. The check uses two browser profiles
+on one loopback host and a synthetic microphone. It creates a scoped invitation,
+records, reloads the draft, attempts to send without a name, disconnects before
+upload, and drops a successful submission response. It checks for exactly one
+received contribution, then verifies the sample position in the returned SESX
+and that the original bytes are intact. It also translates one cue in the public
+SRT example and verifies every byte outside the chosen text.
+
+Use `--screenshots PATH` for the desktop and 390-pixel browser states.
+The [roadmap](roadmap.md) lists the current release criteria.
+
+On Windows, run `python scripts/windows_trial.py` from a checkout with the
+development dependencies installed. It builds a standalone launcher and uses
+it to accept a contribution and return a new file. It compares the served
+browser assets with the checkout before packaging the executable, Chinese
+quick start and sample subtitles in `dist/COAT-Windows-first-use.zip`.
+
+## Assisted cross-network subtitle trial, 2026-11-29
+
+A Windows owner shared one SRT cue with a phone through a temporary public
+HTTPS guest endpoint. The first submission contained the English original in
+the subtitle field and the Chinese translation in the optional note. After
+guidance, a second submission on the original invitation carried the translation
+in the cue. The owner accepted it. The returned SRT matched the original byte
+for byte outside the first cue text, the original file digest matched, and the
+public guest receipt reported delivery.
+
+The updated form displays the source text above a separate, initially empty
+translation field. A Chinese-locale browser check against the live invitation
+verified their order at 390 pixels. The browser regression also checked
+that entering a note alone cannot submit a translation and that a translated
+draft survives a reload.
+
+## Assisted Windows recording, 2026-11-29
+
+A participant recorded 8 seconds of 48 kHz mono PCM using a real microphone
+and Chrome on the host computer. Audition 2023 (23.0.0.54) opened the returned
+SESX without relinking. The take occupied samples 96,000 through 479,999.
+Both the guide and the microphone were present in both channels of Audition's
+rendered mix. The operator saved a separate copy, closed it and reopened it
+with both media references intact. The source file digest matched its original.
+
+The participant initially believed an unnamed take had been submitted. The
+operator found the retained draft, filled in the missing name and sent it.
+The recording and reopening took place on the same Windows computer with
+operator assistance.
+
+## Network and package evaluation, 2026-10-30
 
 The implementation has passed local automated checks and isolated multi-party
 network simulations, followed by a real public Funnel round trip. Native Audition,
 physical audio devices and independent users remain separate evidence categories.
 
-## Results
+### Results
 
 | Check | Result |
 | --- | --- |

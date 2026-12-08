@@ -186,7 +186,7 @@ class KernelContractsTests(unittest.TestCase):
         expected = json.loads(self.original)
         expected["nodes"]["door"].update(label="Exit 出口", traversable=True)
         expected["a/b"]["~field"] = 8
-        self.assertEqual(json.loads(output.read_text()), expected)
+        self.assertEqual(json.loads(output.read_text(encoding="utf-8")), expected)
         self.assertEqual(self.source.read_bytes(), self.original)
 
     def test_unknown_adapter_and_version_are_not_silently_reinterpreted(self):

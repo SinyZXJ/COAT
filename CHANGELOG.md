@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- License the code under Apache-2.0 instead of MIT. Copies already released under MIT
+  keep those terms. The COAT name and the logo artwork are not covered; see NOTICE.
+
 ## 0.3.0a2
 
 - Preserve Tailscale startup failures after process exit and explain Linux operator setup.

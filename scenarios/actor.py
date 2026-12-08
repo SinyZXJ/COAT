@@ -135,7 +135,7 @@ def main(spec):
             page.get_by_role("button", name="Record another take", exact=True).wait_for(timeout=30000)
         page.locator("#name").fill(spec["name"])
         # Reload exercises IndexedDB restoration before every contribution.
-        page.get_by_text("Saved on this device", exact=True).wait_for(timeout=15000)
+        page.get_by_text("Draft saved on this device. Ready to send.", exact=True).wait_for(timeout=15000)
         page.reload(wait_until="networkidle")
         lost_response = []
         if spec.get("retry_after_commit"):
@@ -151,9 +151,12 @@ def main(spec):
             page.route("**/submissions", lose_once)
         if spec.get("offline_submit"):
             context.set_offline(True)
-        page.get_by_role("button", name="Send contribution", exact=True).click()
+        send_label = {"audio.record": "Send recording", "subtitle.cues": "Send translation"}.get(
+            kind, "Send contribution"
+        )
+        page.get_by_role("button", name=send_label, exact=True).click()
         if spec.get("offline_submit"):
-            page.get_by_text("Saved here · waiting for connection", exact=True).wait_for()
+            page.get_by_text("Queued on this device. Waiting for the owner’s receipt.", exact=True).wait_for()
             context.set_offline(False)
         try:
             page.get_by_role("button", name="New contribution", exact=True).wait_for(timeout=90000)

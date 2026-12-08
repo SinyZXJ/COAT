@@ -5,9 +5,9 @@ copy manually in Adobe Audition. It does not control a running Audition,
 render its effects, read an unsaved time selection, or inject a live undo step.
 The original project and its media are never written.
 
-**Native Audition opening/playback has not been tested.** The development
-machine is Linux and has no Audition installation. Passing XML tests is not
-evidence that every supported Audition release will open the generated copy.
+An assisted [Windows microphone test](verification.md#assisted-windows-recording-2026-11-29)
+verified opening, playback, stereo mixdown and save/reopen in Audition 2023
+with a single mono take. Other versions and stereo source takes need native checks.
 
 ## First recording workflow
 
@@ -40,7 +40,9 @@ from coat.adapters.audition import inspect_session, session_digest, merge_take
 
 info = inspect_session("Song.sesx")
 result = merge_take(
-    "Song.sesx", "voice.wav", "Song_COAT.sesx",
+    "Song.sesx",
+    "voice.wav",
+    "Song_COAT.sesx",
     start_seconds=16.0,
     expected_sha256=info["base_sha256"],
     alignment_offset_ms=24,
@@ -134,9 +136,7 @@ before publication, output collisions, unsupported input and failed-write
 cleanup. Real public sessions are also checked locally for preservation of
 their existing track and metadata XML; these checks do not render audio.
 
-The outstanding native acceptance check is to use a small saved project on
-the user's Audition version, place mono speech and stereo test takes at a
-nonzero position, open the copy without relinking, check both output channels
-and the exact sample position, then save/reopen and compare existing clips,
-FX, automation and routing. Until this is done, present the result as a
-**prepared session copy**, never an already imported or host-verified take.
+For each additional supported version, place mono and stereo test takes at a
+nonzero position, open without relinking, check both output channels and sample
+position, then save/reopen and compare existing clips, FX, automation and
+routing. A delivery receipt confirms that COAT wrote the reviewed files.

@@ -48,7 +48,8 @@ export function mountAudioEditor(task, root, h) {
           ? 'Start recording'
           : 'Prepare microphone';
     const count = g.task.count_in_bars ?? 1;
-    $('#record-area').hidden = g.locked;
+    $('.guide-preview .hint').hidden = !!g.take || g.locked;
+    $('#record-area').hidden = g.locked || !!g.take;
     $('#record-area').innerHTML =
       `<div class="record-stage ${g.take ? 'has-take' : ''}"><h2 class="record-status" id="record-status">${g.phase === 'loading' ? 'Loading the guide…' : g.phase === 'preparing' ? 'Opening your microphone…' : running ? 'Listen for your cue.' : g.take ? '' : 'Record your part'}</h2><p class="record-instruction" id="record-instruction">${g.take ? '' : `${count ? `${count} ${count === 1 ? 'bar' : 'bars'} of count-in. ` : ''}Recording begins with the guide and stops automatically.`}</p>${running ? '<div class="counter" id="record-counter">Ready</div>' : ''}<button class="record-control ${running ? 'active' : ''}" id="record-button" aria-label="${label}" ${busy ? 'disabled' : ''}>${running ? '■' : icon}</button><span class="record-action-label">${label}</span>${g.ctx ? '<div class="meter-row"><span>INPUT</span><div class="meter"><div class="meter-fill" id="meter-fill"></div></div><span id="meter-label">LIVE</span></div>' : ''}${running ? '<div class="timeline"><div class="timeline-fill" id="capture-progress"></div></div><div class="timeline-labels"><span>GUIDE START</span><span id="capture-time">0:00</span><span>END OF SECTION</span></div>' : ''}${g.deviceInfo ? `<details><summary>Recording details</summary><p class="device-info">${h.esc(g.deviceInfo)}</p></details>` : ''}</div>`;
     const action = () => {
@@ -59,8 +60,16 @@ export function mountAudioEditor(task, root, h) {
     };
     $('#record-button').onclick = action;
     $('#take-area').innerHTML = g.take
-      ? `<div class="take-preview"><div class="section-title"><h3>Your take</h3><span class="meta-label">${(g.take.length / g.task.sample_rate).toFixed(2)} s</span></div><audio controls src="${h.esc(g.take.url)}"></audio><a class="button subtle small" href="${h.esc(g.take.url)}" download="coat-dry-take.wav">Download WAV</a></div>`
+      ? `<div class="take-preview"><div class="section-title"><h3 id="take-heading" tabindex="-1">Your take</h3><span class="meta-label">${(g.take.length / g.task.sample_rate).toFixed(2)} s</span></div><audio controls src="${h.esc(g.take.url)}"></audio><div class="take-tools">${g.locked ? '' : `<button class="subtle" data-retake ${busy ? 'disabled' : ''}>Record another take</button>`}<a class="button subtle small" href="${h.esc(g.take.url)}" download="coat-dry-take.wav">Download WAV</a></div></div>`
       : '';
+    const retake = $('[data-retake]');
+    if (retake)
+      retake.onclick = async () => {
+        retake.disabled = true;
+        if (!g.ctx) await prepare();
+        if (g.ctx && !g.locked) await start();
+        else render();
+      };
   }
   function stopSources() {
     for (const source of g.sources) {
@@ -130,7 +139,7 @@ export function mountAudioEditor(task, root, h) {
           autoGainControl: false,
         },
       });
-      if (g.disposed) {
+      if (g.disposed || g.locked) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
@@ -142,7 +151,7 @@ export function mountAudioEditor(task, root, h) {
         );
       await ctx.audioWorklet.addModule('/recorder-worklet.js');
       const buffer = await ctx.decodeAudioData(g.guideBytes.slice(0));
-      if (g.disposed) {
+      if (g.disposed || g.locked) {
         stream.getTracks().forEach((t) => t.stop());
         await ctx.close();
         return;
@@ -217,6 +226,7 @@ export function mountAudioEditor(task, root, h) {
     h.error('');
     try {
       await g.ctx.resume();
+      if (g.disposed || g.locked) return;
       const track = g.stream.getAudioTracks()[0];
       if (g.ctx.state !== 'running' || track.readyState !== 'live' || track.muted)
         throw new Error('The microphone is not delivering audio. Prepare it again.');
@@ -324,8 +334,10 @@ export function mountAudioEditor(task, root, h) {
         },
       };
       g.phase = 'recorded';
+      release();
       render();
       h.changed();
+      $('#take-heading').focus();
     }
   }
   render();
@@ -345,6 +357,12 @@ export function mountAudioEditor(task, root, h) {
   })();
   return {
     ready: () => !!g.take,
+    reset: () => {
+      if (g.take) URL.revokeObjectURL(g.take.url);
+      g.take = null;
+      g.phase = 'initial';
+      render();
+    },
     dirty: () => !!g.take || ['counting', 'recording'].includes(g.phase),
     collect: () => {
       if (!g.take) throw new Error('Record a take before sending.');

@@ -122,7 +122,12 @@ def make_app(store, *, role="guest", allowed_hosts=None, root=None, connections=
         if owner:
             suffix = path.removeprefix("/api/v2/owner/")
             if suffix == "adapters" and method == "GET":
-                return {"adapters": store.registry.describe(), "protocol_version": 2}
+                return {
+                    "adapters": store.registry.describe(),
+                    "protocol_version": 2,
+                    "workflows": store.registry.file_workflows(),
+                    "unavailable": store.registry.extension_errors,
+                }
             if suffix == "tasks":
                 if method == "GET":
                     tasks = store.list_tasks()
@@ -134,7 +139,7 @@ def make_app(store, *, role="guest", allowed_hosts=None, root=None, connections=
             if suffix == "sources" and method == "GET":
                 return sources.browse(request.query_params.get("path"))
             if suffix == "sources/inspect" and method == "POST":
-                return sources.inspect(payload.get("path"))
+                return sources.inspect(payload.get("path"), payload.get("extension"))
             if suffix == "sources/tasks" and method == "POST":
                 return JSONResponse(sources.create(payload), 201)
             if suffix == "sources/image" and method == "GET":
@@ -227,7 +232,7 @@ def make_app(store, *, role="guest", allowed_hosts=None, root=None, connections=
                 return FileResponse(WEB_DIR / "index.html", media_type="text/html")
             name = path.removeprefix("/")
             if (
-                re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.(?:js|css|svg)", name)
+                re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.(?:js|css|svg|png|woff2)", name)
                 and (WEB_DIR / name).is_file()
             ):
                 return FileResponse(WEB_DIR / name)

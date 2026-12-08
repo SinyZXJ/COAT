@@ -146,9 +146,9 @@ class KernelHTTPTests(unittest.TestCase):
                 if kind == "audio.record":
                     self.assertEqual(output.read_bytes(), expected)
                 elif kind == "text.replace":
-                    self.assertEqual(output.read_text(), expected)
+                    self.assertEqual(output.read_text(encoding="utf-8"), expected)
                 else:
-                    exported = json.loads(output.read_text())
+                    exported = json.loads(output.read_text(encoding="utf-8"))
                     self.assertEqual(exported.get("values", exported), expected)
                 status, _, operation = self.request(
                     "GET", f"/api/v2/owner/operations/{preview['id']}", owner=True

@@ -4,15 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "coat-collab"
-version = "0.3.0a2"
+version = "1.0.0rc1"
 description = "Invite someone into a small part of your work, and bring their contribution back."
 readme = "README.md"
 requires-python = ">=3.11"
-license = "MIT"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 authors = [{name = "Xingjian Zhang"}]
-dependencies = ["starlette>=0.47,<1", "uvicorn>=0.35,<1", "httpx>=0.28,<1", "Pillow>=10,<13"]
+dependencies = ["starlette>=0.47,<1", "uvicorn>=0.35,<1", "httpx>=0.28,<1", "Pillow>=10,<13", "lxml>=5,<7", "python-pptx>=1,<2", "pypdf>=5,<8"]
 
 [project.optional-dependencies]
+scenarios = ["openpyxl>=3.1,<4", "python-docx>=1.1,<2", "reportlab>=4,<5", "polib>=1.2,<2", "Markdown>=3.7,<4"]
 dev = ["build>=1.2", "pytest>=8", "playwright>=1.50", "pyinstaller>=6", "ruff>=0.11"]
 
 [project.scripts]

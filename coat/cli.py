@@ -33,6 +33,11 @@ def start(args):
     initial = str(root) if root.is_file() else None
     if root.is_file():
         root = root.parent
+    if args.extensions is not None:
+        directory = args.extensions.expanduser().resolve(strict=True)
+        if not directory.is_dir():
+            raise ValueError("--extensions requires a directory of trusted installed packages.")
+        sys.path.append(str(directory))
     store = Store(data)
     guest = make_server(
         "0.0.0.0",
@@ -87,7 +92,8 @@ def start(args):
 
         private += "&source=" + quote(initial)
     print("COAT: " + private, flush=True)
-    print("Share invitations from the workspace. Keep this owner address private.", flush=True)
+    print("Keep this window open while collaborating. Copy the guest link from the workspace.", flush=True)
+    print("The owner address above is private to this computer.", flush=True)
     if not args.no_browser:
         webbrowser.open(private)
 
@@ -113,6 +119,9 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv:
         argv = ["start"]
+    elif Path(argv[0]).is_absolute() and Path(argv[0]).exists():
+        # Explorer passes an absolute path when a file or folder is dropped on coat.exe.
+        argv = ["start", *argv]
     if argv[0] not in ("start", "open", "contribute", "--help", "-h", "--version"):
         from .__main__ import main as legacy
 
@@ -126,6 +135,9 @@ def main(argv=None):
         launch = commands.add_parser(name, help="Open a local workspace")
         launch.add_argument("path", nargs="?")
         launch.add_argument("--data-dir", type=Path)
+        launch.add_argument(
+            "--extensions", type=Path, help="Load trusted Python packages installed in this directory"
+        )
         launch.add_argument("--port", type=int, default=8765)
         launch.add_argument("--guest-port", type=int, default=8766)
         launch.add_argument("--no-browser", action="store_true")

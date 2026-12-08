@@ -5,24 +5,23 @@ export const esc = (value) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   );
 export const labels = {
+  'image.replace': 'Image replacement',
+  'pptx.replace': 'Presentation revision',
+  'pdf.replace': 'PDF revision',
+  'docx.text': 'Word text',
+  'idml.text': 'InDesign copy',
   'text.replace': 'Passage',
   'json.fields': 'Fields',
   'audio.record': 'Recording',
   'csv.cells': 'Table',
+  'xlsx.cells': 'Workbook',
   'subtitle.cues': 'Subtitles',
   'image.annotate': 'Image',
 };
 const pretty = (value) => (typeof value === 'string' ? value : JSON.stringify(value, null, 2));
 
 function fields(task, root, h) {
-  const list =
-    task.context.fields ||
-    task.context.cues.map((c) => ({
-      path: c.id,
-      label: c.start + ' → ' + c.end,
-      value: c.text,
-      schema: { type: 'string' },
-    }));
+  const list = task.context.fields;
   root.innerHTML = list
     .map((f, i) => {
       const schema = f.schema;
@@ -34,7 +33,7 @@ function fields(task, root, h) {
             ? `<input id="f${i}" type="number" step="${schema.type === 'integer' ? '1' : 'any'}">`
             : schema.type === 'null'
               ? `<input id="f${i}" value="null" readonly>`
-              : `<textarea id="f${i}" rows="${task.context.cues ? '2' : '3'}"></textarea>`;
+              : `<textarea id="f${i}" rows="3"></textarea>`;
       return `<label class="field ${schema.type === 'boolean' ? 'check-field' : ''}" for="f${i}"><span>${esc(f.label || f.path)}</span>${input}</label>`;
     })
     .join('');
@@ -89,6 +88,49 @@ function fields(task, root, h) {
       }),
     ready: () => true,
     lock: (v) => root.querySelectorAll('input,textarea,select').forEach((e) => (e.disabled = v)),
+  };
+}
+
+const chinese = navigator.languages.some((lang) => /^zh(?:-|$)/i.test(lang));
+export const sendTranslation = chinese ? '发送译文' : 'Send translation';
+
+function subtitles(task, root, h) {
+  const cues = task.context.cues;
+  const label = chinese ? '译文' : 'Your translation';
+  root.innerHTML = cues
+    .map(
+      (cue, i) => `
+    <div class="subtitle-cue">
+      <small id="timing-${i}">${esc(cue.start)} → ${esc(cue.end)}</small>
+      <p id="original-${i}" dir="auto">${esc(cue.text)}</p>
+      <label class="field" for="f${i}"><span lang="${chinese ? 'zh' : 'en'}">${label}</span>
+        <textarea id="f${i}" rows="3" required dir="auto" aria-describedby="original-${i} timing-${i}"></textarea>
+      </label>
+    </div>`,
+    )
+    .join('');
+  const inputs = [...root.querySelectorAll('textarea')];
+  const values = () => Object.fromEntries(cues.map((cue, i) => [cue.id, inputs[i].value]));
+  function fill(translations = {}, discardLegacyDefaults = false) {
+    cues.forEach((cue, i) => {
+      const text = translations[cue.id] ?? '';
+      inputs[i].value = discardLegacyDefaults && text === cue.text ? '' : text;
+    });
+  }
+  root.addEventListener('input', h.changed);
+  return {
+    ready: () => inputs.every((input) => input.value.trim() !== ''),
+    collect: () => ({ result: { values: values() }, assets: {} }),
+    snapshot: () => ({ translations: values() }),
+    restore: (payload, editable) => fill(payload.result.values, editable),
+    restoreState: (state, editable) => {
+      if (Array.isArray(state)) {
+        // Older drafts used editable originals as their initial field values.
+        fill(Object.fromEntries(cues.map((cue, i) => [cue.id, state[i]?.value])), editable);
+      } else fill(state.translations);
+    },
+    reset: () => fill(),
+    lock: (locked) => inputs.forEach((input) => (input.disabled = locked)),
   };
 }
 
@@ -211,9 +253,86 @@ function annotation(task, root, h) {
   };
 }
 
+function fileLink(root, asset, filename, h) {
+  const link = root.querySelector('a');
+  const img = root.querySelector('img');
+  let url,
+    disposed = false;
+  h.api(asset.url)
+    .then((r) => r.blob())
+    .then((blob) => {
+      if (disposed) return;
+      url = URL.createObjectURL(blob);
+      link.href = url;
+      link.download = filename;
+      if (img) img.src = url;
+    })
+    .catch((e) => {
+      if (!disposed) h.error(e.message);
+    });
+  return () => {
+    disposed = true;
+    if (url) URL.revokeObjectURL(url);
+  };
+}
+
+function fileEditor(task, root, h) {
+  const { name, suffix, media_type, max_bytes, description } = task.context;
+  const image = media_type.startsWith('image/');
+  root.innerHTML = `<div class="original-file">${image ? '<img class="source-image" alt="Original image">' : ''}<a>Download original · ${esc(name)}</a><p class="muted">${esc(description)}</p></div><label class="field"><span>${image ? 'Replacement image' : 'Revised file'} · ${esc(suffix)} · up to 24 MiB</span><input type="file" accept="${esc(media_type)},${esc(suffix)}" aria-describedby="file-status"></label><p id="file-status" role="status"></p>`;
+  const dispose = fileLink(
+    root,
+    task.assets.find((a) => a.id === 'original'),
+    name,
+    h,
+  );
+  const input = root.querySelector('input'),
+    status = root.querySelector('#file-status');
+  let item;
+  function reset() {
+    item = null;
+    input.value = '';
+    status.textContent = '';
+  }
+  input.onchange = () => {
+    const file = input.files[0];
+    h.newDraft();
+    item = null;
+    const ext = file?.name.split('.').pop().toLowerCase();
+    const allowed = media_type === 'image/jpeg' ? ['jpg', 'jpeg'] : [suffix.slice(1)];
+    if (file && allowed.includes(ext) && file.size > 0 && file.size <= max_bytes) {
+      item = { blob: file, filename: file.name, media_type };
+      status.textContent = '';
+      input.removeAttribute('aria-invalid');
+    } else {
+      status.textContent = 'Choose a ' + suffix + ' file between 1 byte and 24 MiB.';
+      input.setAttribute('aria-invalid', 'true');
+    }
+    h.changed();
+  };
+  return {
+    ready: () => Boolean(item),
+    collect: () => ({ result: { file: 'revision' }, assets: { revision: item } }),
+    restore: (d) => {
+      item = d.assets.revision;
+      const files = new DataTransfer();
+      files.items.add(new File([item.blob], item.filename, { type: media_type }));
+      input.files = files.files;
+      status.textContent = '';
+    },
+    reset,
+    dispose,
+    lock: (v) => {
+      input.disabled = v;
+    },
+  };
+}
+
 export function mountEditor(task, root, h) {
+  if (task.workspace === 'file.replace') return fileEditor(task, root, h);
   if (task.workspace === 'audio.record') return mountAudioEditor(task, root, h);
-  if (['json.fields', 'csv.cells', 'subtitle.cues'].includes(task.workspace)) return fields(task, root, h);
+  if (task.workspace === 'subtitle.cues') return subtitles(task, root, h);
+  if (['json.fields', 'csv.cells'].includes(task.workspace)) return fields(task, root, h);
   if (task.workspace === 'image.annotate') return annotation(task, root, h);
   const text = task.workspace === 'text.replace';
   root.innerHTML = `<label class="field"><span>${text ? 'Your revision' : 'Your JSON result'}</span><textarea rows="14" class="prose" aria-label="${text ? 'Your revision' : 'Your JSON result'}"></textarea></label>`;
@@ -235,7 +354,9 @@ export function comparison(before, after) {
 }
 export function renderPlan(plan, root) {
   const summary = plan.summary;
-  if (summary.changes)
+  if (summary.action === 'Return revised file')
+    root.textContent = `Return the reviewed ${summary.file} as a new file · ${summary.after}.`;
+  else if (summary.changes)
     root.innerHTML = summary.changes
       .map(
         (c) =>
@@ -243,6 +364,11 @@ export function renderPlan(plan, root) {
       )
       .join('');
   else if ('before' in summary) root.innerHTML = comparison(summary.before, summary.after);
+  else if (summary.action === 'Return recording')
+    root.textContent =
+      summary.start_seconds === undefined
+        ? `Export the ${summary.duration_seconds} s recording as a WAV file.`
+        : `${summary.duration_seconds} s recording at ${summary.start_seconds.toFixed(3)} s in the session copy.`;
   else if (summary.recordings)
     root.innerHTML = summary.recordings
       .map(
@@ -259,6 +385,26 @@ export function renderPlan(plan, root) {
   else root.innerHTML = `<pre>${esc(JSON.stringify(summary, null, 2))}</pre>`;
 }
 export function mountReview(task, submission, root, h) {
+  if (task.workspace === 'file.replace') {
+    const image = task.context.media_type.startsWith('image/');
+    const sides = [
+      ['Original', task.assets.find((a) => a.id === 'original'), task.context.name],
+      ['Contribution', submission.assets.find((a) => a.id === 'revision'), 'Revised-' + task.context.name],
+    ];
+    root.innerHTML =
+      '<div class="comparison">' +
+      sides
+        .map(
+          ([label, asset]) =>
+            `<div class="file-side"><p class="comparison-label">${label}</p>${image ? '<img class="source-image" alt="' + label + ' image">' : ''}<a>Download ${label.toLowerCase()}</a><p class="muted">${Math.ceil(asset.size / 1024)} KiB</p></div>`,
+        )
+        .join('') +
+      '</div>';
+    const disposers = sides.map(([, asset, name], i) =>
+      fileLink(root.querySelectorAll('.file-side')[i], asset, name, h),
+    );
+    return { options: () => ({}), dispose: () => disposers.forEach((dispose) => dispose()) };
+  }
   if (task.kind === 'audio.record') return mountAudioReview(task, submission, root, h);
   if (task.kind === 'image.annotate') {
     let imageURL;

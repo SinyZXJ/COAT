@@ -17,6 +17,15 @@ class AdapterError(ValueError):
 
 
 @dataclass(frozen=True)
+class FileWorkflow:
+    """Owner-facing entry for a trusted installed adapter with inspect_source(path)."""
+
+    action: str
+    format: str
+    extensions: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Asset:
     content: bytes | Path
     media_type: str

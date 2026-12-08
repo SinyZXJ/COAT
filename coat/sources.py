@@ -8,7 +8,9 @@ import os
 import sys
 
 from .kernel import KernelError
-from .adapters.files import read_source
+from .adapters.files import MAX_SOURCE_BYTES, read_source
+from .adapters.publications import Publication
+from .adapters.replacements import MAX_BYTES, MEDIA, describe_file
 from .adapters.table import parse_table
 from .adapters.subtitles import parse_cues
 from .adapters.annotations import dimensions
@@ -47,8 +49,22 @@ class Sources:
             "entries": entries,
         }
 
-    def inspect(self, value):
+    def inspect(self, value, extension=None):
         path = self.path(value)
+        if extension is not None:
+            if not isinstance(extension, dict) or set(extension) != {"kind", "version"}:
+                raise KernelError("Choose an installed workflow.")
+            adapter = self.store.registry.file_adapter(extension["kind"], extension["version"], path.suffix)
+            description = adapter.inspect_source(path)
+            if not isinstance(description, str) or not description.strip() or len(description) > 100000:
+                raise KernelError("The extension did not describe the scope to share.")
+            return {
+                "path": str(path),
+                "name": path.name,
+                "kind": adapter.kind,
+                "extension": extension,
+                "description": description,
+            }
         if path.suffix.lower() == ".sesx":
             return {
                 "path": str(path),
@@ -56,12 +72,43 @@ class Sources:
                 "kind": "audio.record",
                 "session": inspect_session(path),
             }
-        path, data = read_source(path)
+        suffix = path.suffix.lower()
+        path, data = read_source(path, MAX_BYTES if suffix in MEDIA else MAX_SOURCE_BYTES)
         result = {"path": str(path), "name": path.name}
+        if suffix in (".docx", ".idml"):
+            pub = Publication(suffix, data)
+            return result | {
+                "kind": suffix[1:] + ".text",
+                "fields": [
+                    {"path": key, "label": label, "value": node.text}
+                    for key, (_, node, label) in pub.fields.items()
+                ],
+            }
+        if suffix in (".pptx", ".pdf"):
+            return result | {"kind": suffix[1:] + ".replace", "description": describe_file(suffix, data)}
+        if path.suffix.lower() == ".xlsx":
+            from .adapters.workbook import Workbook
+
+            fields = [
+                {"path": key, "label": label, "value": value}
+                for key, (_, _, value, label) in Workbook(data).fields.items()
+            ]
+            return result | {"kind": "xlsx.cells", "fields": fields}
         if path.suffix.lower() in (".png", ".jpg", ".jpeg"):
             width, height, media = dimensions(data)
-            return result | {"kind": "image.annotate", "width": width, "height": height, "media_type": media}
-        text = data.decode("utf-8")
+            return result | {
+                "kind": "image.annotate",
+                "width": width,
+                "height": height,
+                "media_type": media,
+                "can_annotate": len(data) <= MAX_SOURCE_BYTES,
+            }
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise KernelError(
+                "This file has no supported collaboration editor.", "unsupported_source", 400
+            ) from exc
         if path.suffix.lower() == ".json":
             value = json.loads(text.lstrip("\ufeff"))
             fields = []
@@ -82,13 +129,30 @@ class Sources:
         return result | {"kind": "text.replace", "text": text}
 
     def create(self, body):
-        if set(body) - {"path", "scope", "config", "title", "instructions", "guide_path", "expires_at"}:
+        if set(body) - {
+            "path",
+            "scope",
+            "config",
+            "title",
+            "instructions",
+            "guide_path",
+            "expires_at",
+            "workflow",
+            "extension",
+        }:
             raise KernelError("Unknown source task field.")
-        source = self.inspect(body.get("path"))
+        source = self.inspect(body.get("path"), body.get("extension"))
         scope = body.get("scope", {})
         if not isinstance(scope, dict):
             raise KernelError("Select a source range.")
         kind = source["kind"]
+        workflow = body.get("workflow", kind)
+        if workflow != kind:
+            if kind != "image.annotate" or workflow != "image.replace":
+                raise KernelError("Choose a workflow supported by this file.")
+            kind = workflow
+        if kind.endswith(".replace") and kind != "text.replace" and scope:
+            raise KernelError("A replacement invitation shares the entire file.")
         payload = {
             "kind": kind,
             "title": body.get("title") or source["name"],
@@ -98,9 +162,14 @@ class Sources:
         if body.get("expires_at"):
             payload["expires_at"] = body["expires_at"]
         binding = {"path": source["path"]}
+        if "extension" in source:
+            if scope or payload["config"] or workflow != kind or body.get("guide_path"):
+                raise KernelError("Use the file scope defined by this extension.")
+            payload["adapter_version"] = source["extension"]["version"]
+            return self.store.create_task(payload, binding=binding)
         if kind == "text.replace":
             binding.update(start=scope.get("start"), end=scope.get("end"))
-        elif kind == "json.fields":
+        elif kind in ("json.fields", "xlsx.cells", "docx.text", "idml.text"):
             binding["pointers"] = scope.get("pointers")
         elif kind == "csv.cells":
             binding["cells"] = scope.get("cells")

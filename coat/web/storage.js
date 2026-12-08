@@ -39,7 +39,18 @@ export function uuid() {
     .map((b, i) => ([4, 6, 8, 10].includes(i) ? '-' : '') + b.toString(16).padStart(2, '0'))
     .join('');
 }
+export async function inlineAsset(item) {
+  const dataURL = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(item.blob);
+  });
+  return { media_type: item.media_type, data_base64: dataURL.slice(dataURL.indexOf(',') + 1) };
+}
 export async function upload(api, base, item, state, persist, progress) {
+  // Browsers omit SubtleCrypto on plain HTTP LAN origins.
+  if (!globalThis.crypto?.subtle) return inlineAsset(item);
   if (!state.sha256) {
     state.sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await item.blob.arrayBuffer()))]
       .map((b) => b.toString(16).padStart(2, '0'))

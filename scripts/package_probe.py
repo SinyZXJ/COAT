@@ -31,8 +31,8 @@ def main(folder, executable=None):
     launcher = [str(executable.resolve())] if executable else [sys.executable, "-I", "-m", "coat"]
     process = subprocess.Popen(
         launcher
+        + ([] if executable else ["start"])
         + [
-            "start",
             str(folder),
             "--data-dir",
             str(data),
@@ -64,7 +64,17 @@ def main(folder, executable=None):
         with closing(sqlite3.connect(data / "kernel.sqlite3")) as db:
             token = db.execute("SELECT value FROM settings WHERE key='owner_token'").fetchone()[0]
         with httpx.Client(base_url=state["owner_url"], headers={"Authorization": "Bearer " + token}) as owner:
-            assert owner.get("/app.js").status_code == 200
+            for asset in (
+                "app.js",
+                "styles.css",
+                "storage.js",
+                "audio-workspace.js",
+                "editors.js",
+                "coat-mascot.png",
+            ):
+                response = owner.get("/" + asset)
+                response.raise_for_status()
+                assert response.content == (web_directory() / asset).read_bytes(), asset
 
             def call(route, payload):
                 response = owner.post("/api/v2/owner/" + route, json=payload)
@@ -96,7 +106,13 @@ def main(folder, executable=None):
             )
         )
     finally:
-        process.terminate()
+        if executable and sys.platform == "win32" and process.poll() is None:
+            # A one-file launcher hosts the server in a child of its bootloader.
+            subprocess.run(
+                ["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, check=False
+            )
+        else:
+            process.terminate()
         try:
             process.wait(timeout=15)
         except subprocess.TimeoutExpired:

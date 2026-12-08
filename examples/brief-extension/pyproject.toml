@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "coat-brief-example"
+version = "0.1.0"
+description = "Share just the title of a UTF-8 project brief"
+requires-python = ">=3.11"
+dependencies = ["coat-collab>=1.0.0rc1"]
+
+[project.entry-points."coat.adapters"]
+brief-title = "coat_brief:BriefTitle"
+
+[tool.setuptools]
+py-modules = ["coat_brief"]

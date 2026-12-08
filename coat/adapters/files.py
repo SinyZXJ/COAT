@@ -18,7 +18,7 @@ def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def read_source(value) -> tuple[Path, bytes]:
+def read_source(value, limit=MAX_SOURCE_BYTES) -> tuple[Path, bytes]:
     if not isinstance(value, (str, Path)) or not str(value):
         raise AdapterError("A source file path is required.", "invalid_binding")
     try:
@@ -26,13 +26,15 @@ def read_source(value) -> tuple[Path, bytes]:
         if not path.is_file():
             raise AdapterError("The source must be a regular file.", "invalid_binding")
         with path.open("rb") as handle:
-            data = handle.read(MAX_SOURCE_BYTES + 1)
+            data = handle.read(limit + 1)
     except (OSError, ValueError, RuntimeError) as exc:
         if isinstance(exc, AdapterError):
             raise
         raise AdapterError("The source file could not be read.", "invalid_binding") from exc
-    if len(data) > MAX_SOURCE_BYTES:
-        raise AdapterError("The source file exceeds the 4 MiB adapter limit.", "source_too_large")
+    if len(data) > limit:
+        raise AdapterError(
+            f"The source file exceeds the {limit // 1024**2} MiB adapter limit.", "source_too_large"
+        )
     return path, data
 
 

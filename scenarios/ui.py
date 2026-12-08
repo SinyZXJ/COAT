@@ -62,23 +62,23 @@ def main():
 
             guest(numeric)
             page.locator("#f0").fill("")
-            page.get_by_text("Saved on this device", exact=True).wait_for()
+            page.get_by_text("Draft saved on this device.", exact=True).wait_for()
             page.reload(wait_until="networkidle")
             assert page.locator("#f0").input_value() == ""
             page.locator("#f0").fill("42")
             page.locator("#name").fill("Maya")
-            page.get_by_text("Saved on this device", exact=True).wait_for()
+            page.get_by_text("Draft saved on this device. Ready to send.", exact=True).wait_for()
             page.get_by_role("button", name="Send contribution", exact=True).click()
             page.get_by_role("button", name="New contribution", exact=True).wait_for()
             guest(image)
             page.get_by_role("button", name="Add region", exact=True).click()
-            page.get_by_text("Saved on this device", exact=True).wait_for()
+            page.get_by_text("Draft saved on this device.", exact=True).wait_for()
             page.reload(wait_until="networkidle")
             assert page.locator("[data-label]").count() == 1
             assert page.locator("[data-label]").input_value() == ""
             page.locator("[data-label]").fill("Keep this spacing")
             page.locator("#name").fill("Maya")
-            page.get_by_text("Saved on this device", exact=True).wait_for()
+            page.get_by_text("Draft saved on this device. Ready to send.", exact=True).wait_for()
             page.set_viewport_size({"width": 390, "height": 844})
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             page.screenshot(path=str(folder / "guest-mobile.png"), full_page=True)
