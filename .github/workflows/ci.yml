@@ -70,10 +70,10 @@ jobs:
           echo "COAT_GID=$(id -g)" >> "$GITHUB_ENV"
       - run: python scripts/simulation_setup.py
       - run: docker compose -p coat-evaluation -f scenarios/compose.yaml up --build -d
+      - run: docker compose -p coat-evaluation -f scenarios/compose.yaml exec -T -u 0 owner python -m scenarios.first_use
       - run: python -m scenarios.run --repetitions 1
       - run: python -m scenarios.probes
       - run: docker compose -p coat-evaluation -f scenarios/compose.yaml exec -T -u 0 owner python -m scenarios.ui
-      - run: docker compose -p coat-evaluation -f scenarios/compose.yaml exec -T -u 0 owner python -m scenarios.first_use
       - if: always()
         uses: actions/upload-artifact@v4
         with:

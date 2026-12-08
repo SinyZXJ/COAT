@@ -30,7 +30,7 @@ Expand-Archive -LiteralPath .\dist\COAT-Windows-first-use.zip -DestinationPath $
 
 ```powershell
 Set-Location D:\COAT
-git add -- .github/workflows/ci.yml .github/workflows/release.yml README.md README.zh-CN.md CONTRIBUTING.md NOTICE FONT-LICENSES.txt pyproject.toml docs/roadmap.md docs/verification.md docs/release.zh-CN.md scenarios/Dockerfile scripts/installed_check.py scripts/package_probe.py scripts/release_assets.py scripts/windows_trial.py
+git add -- .github/workflows/ci.yml .github/workflows/release.yml README.md README.zh-CN.md CONTRIBUTING.md NOTICE FONT-LICENSES.txt pyproject.toml docs/roadmap.md docs/verification.md docs/release.zh-CN.md scenarios/Dockerfile scenarios/first_use.py scripts/installed_check.py scripts/package_probe.py scripts/release_assets.py scripts/windows_trial.py
 git diff --cached --check
 git diff --cached --stat
 git commit -m "Fix CI and release the verified Raincoat interface"

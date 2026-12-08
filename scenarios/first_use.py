@@ -13,6 +13,7 @@ from playwright.sync_api import expect, sync_playwright
 from coat.audio import make_demo_wav
 from coat.connections import Connections
 from coat.server import make_server
+from scenarios.actor import make_audio
 
 
 def start_server(stack, server):
@@ -50,7 +51,16 @@ def run(channel=None, screenshots=None):
         )
         owner_url = start_server(stack, owner)
         pw = stack.enter_context(sync_playwright())
-        browser = pw.chromium.launch(channel=channel, args=["--use-fake-device-for-media-stream"])
+        microphone = Path(temp) / "microphone.wav"
+        make_audio(microphone, 440)
+        browser = pw.chromium.launch(
+            channel=channel,
+            args=[
+                "--use-fake-ui-for-media-stream",
+                "--use-fake-device-for-media-stream",
+                f"--use-file-for-fake-audio-capture={microphone}",
+            ],
+        )
         stack.callback(browser.close)
         host = browser.new_context(permissions=["clipboard-read", "clipboard-write"]).new_page()
         guest_context = browser.new_context(
@@ -76,8 +86,16 @@ def run(channel=None, screenshots=None):
         invitation = host.evaluate("navigator.clipboard.readText()")
         assert invitation.startswith(origin + "/c/")
         page.goto(invitation)
+        page.bring_to_front()
         page.get_by_role("button", name="Prepare microphone").click()
-        page.get_by_role("button", name="Start recording").click()
+        start_recording = page.get_by_role("button", name="Start recording", exact=True)
+        try:
+            expect(start_recording).to_be_visible(timeout=30000)
+        except AssertionError as exc:
+            status = page.locator("#record-status").inner_text()
+            messages = page.locator("[data-error]:visible").all_text_contents()
+            raise AssertionError(f"Microphone preparation failed: {status}, {messages}, {errors}") from exc
+        start_recording.click()
         saved = "Draft saved on this device. Add your name to send."
         expect(page.locator("#save-state")).to_have_text(saved, timeout=30000)
         capture(page, "take-mobile")
